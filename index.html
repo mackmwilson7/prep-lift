@@ -207,6 +207,17 @@ nav button.on{color:var(--accent);background:var(--accent-soft)}
 .swap{background:var(--bg);border-radius:16px;padding:14px;margin:0 0 12px}
 .swap .seg{background:var(--line)}
 .donecheck{width:56px;height:56px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;font-size:26px;font-weight:800;margin:0 auto 12px}
+.pslot{display:flex;align-items:center;gap:6px;background:var(--bg);border-radius:12px;padding:4px 8px 4px 2px;margin-top:6px;border:2px solid transparent;transition:border-color .1s,background .1s}
+.pslot.empty .psel{color:var(--muted);font-weight:500}
+.pslot.over{border-color:var(--accent);background:var(--accent-soft)}
+.pslot.dragging{opacity:.35}
+.dh{width:30px;height:38px;flex:none;display:grid;place-items:center;color:var(--muted);font-size:18px;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+.dh.off{cursor:default}
+.dhi{color:var(--ink);font-weight:800}
+.plbl{width:64px;flex:none;font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:800}
+.psel{border:none;background:transparent;font-weight:700;padding:8px 4px;font-size:14px;-webkit-appearance:none;appearance:none;text-overflow:ellipsis;cursor:pointer}
+.psel:focus{border:none}
+.dghost{position:fixed;z-index:60;pointer-events:none;background:var(--card);border-radius:12px;padding:10px 14px;box-shadow:0 10px 30px rgba(0,0,0,.22);font-weight:700;font-size:14px;max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transform:translate(-20px,-50%) rotate(-2deg)}
 .note{font-size:13px;color:var(--muted);background:transparent;border:1px dashed var(--line2);border-radius:14px;padding:10px 12px;margin-bottom:12px}
 </style>
 </head>
@@ -828,13 +839,20 @@ function viewPlan(){
   let tk = 0, tp = 0;
   DAYS.forEach(d => { const x = dayTotals(d); tk += x.kcal; tp += x.p; });
   const ak = Math.round(tk / 7), ap = Math.round(tp / 7), gap = t.cal - ak;
-  let h = `<p class="sub" style="margin-top:0">Filled in from what you pick in <button class="link" data-a="mseg" data-v="prep">Prep</button>. You can still swap any meal here, but changing your picks refills the week. Your plan shows up on Today with a Log button for each meal.</p>
-    ${coverageCard()}`;
+  let h = `<p class="sub" style="margin-top:0">Filled in from what you pick in <button class="link" data-a="mseg" data-v="prep">Prep</button>. Changing your picks refills the week, so make your changes here after you're done picking.</p>
+    ${coverageCard()}
+    <div class="note"><b style="color:var(--ink)">Move meals around:</b> press and drag the <span class="dhi">⠿</span> handle onto another meal to swap them, or onto an empty spot to move it. Tap a meal's name to pick a different recipe.</div>`;
   DAYS.forEach(d => {
     const x = dayTotals(d);
-    h += `<div class="card dayplan"><div class="row between" style="margin-bottom:10px"><h3>${DAY_NAMES[d]} ${d === wk ? '<span class="pill today-tag">Today</span>' : ''}</h3><span class="tiny">${x.kcal} kcal · ${x.p}g</span></div><div class="grid2">`;
-    SLOTS.forEach(([s, lbl]) => { h += `<div><label class="f">${lbl}</label><select data-c="plan" data-d="${d}" data-s="${s}">${recipeOptions(S.plan[d] && S.plan[d][s])}</select></div>`; });
-    h += `</div></div>`;
+    h += `<div class="card dayplan"><div class="row between" style="margin-bottom:4px"><h3>${DAY_NAMES[d]} ${d === wk ? '<span class="pill today-tag">Today</span>' : ''}</h3><span class="tiny">${x.kcal} kcal · ${x.p}g</span></div>`;
+    SLOTS.forEach(([s, lbl]) => {
+      const id = S.plan[d] && S.plan[d][s], r = rec(id);
+      h += `<div class="pslot ${r ? '' : 'empty'}" data-d="${d}" data-s="${s}">
+        ${r ? `<span class="dh" aria-label="Drag ${esc(r.name)}">⠿</span>` : `<span class="dh off"></span>`}
+        <span class="plbl">${lbl}</span>
+        <select class="psel" data-c="plan" data-d="${d}" data-s="${s}" aria-label="${DAY_NAMES[d]} ${lbl}">${recipeOptions(id, 'Empty')}</select></div>`;
+    });
+    h += `</div>`;
   });
   h += `<button class="ghost block" data-a="refillPlan">Refill from my Prep picks</button>`;
   return h;
@@ -851,7 +869,7 @@ function viewRecipes(){
       const n = pk[r.id] || 0, open = ui.open[r.id];
       h += `<div class="card"><div class="rcp-head" data-a="toggleRcp" data-id="${esc(r.id)}">
         <div class="row between"><h3 class="grow">${esc(r.name)}</h3><span class="chev">${open ? '−' : '+'}</span></div>
-        <div class="row wrap" style="gap:6px;margin-top:8px"><span class="pill">${r.kcal} kcal</span><span class="pill blue">${r.protein}g protein</span>${r.time ? `<span class="pill plain">${esc(r.time)}</span>` : ''}${(r.batch || 1) > 1 ? `<span class="pill plain">batch of ${r.batch}</span>` : ''}${n ? `<span class="pill warm">on list ×${n}</span>` : ''}</div></div>`;
+        <div class="row wrap" style="gap:6px;margin-top:8px"><span class="pill">${r.kcal} kcal</span><span class="pill blue">${r.protein}g protein</span>${r.time ? `<span class="pill plain">${esc(r.time)}</span>` : ''}${!pkgInfo(r) && (r.batch || 1) > 1 ? `<span class="pill plain">makes ${r.batch}</span>` : ''}${n ? `<span class="pill warm">on list ×${n}</span>` : ''}</div></div>`;
       if (open) {
         h += recipeBody(r, servingsFor(r.id), 'servStep');
         h += `<div class="row mt between"><button class="soft small" data-a="pickStep" data-id="${esc(r.id)}" data-n="1">+ Add to shopping list</button><div class="row"><button class="ghost small" data-a="editRecipe" data-id="${esc(r.id)}">Edit</button><button class="danger small" data-a="delRecipe" data-id="${esc(r.id)}">Delete</button></div></div>`;
@@ -862,7 +880,10 @@ function viewRecipes(){
   return h;
 }
 
-function servingsFor(id){ const r = rec(id); return ui.serv[id] || picks()[id] || (r && r.batch) || 1; }
+function servingsFor(id){
+  const r = rec(id), pi = pkgInfo(r), base = ui.serv[id] || picks()[id] || (pi ? pi.spp : (r && r.batch) || 1);
+  return pi ? Math.max(1, pkgCount(r, base)) * pi.spp : base;
+}
 function recipeRows(r){
   const rows = [];
   r.ing.forEach(line => {
@@ -908,12 +929,12 @@ function pkgCount(r, raw){ const p = pkgInfo(r); return p ? (raw > 0 ? Math.max(
 function pkgFactor(r){ const p = pkgInfo(r); return p ? {k:p.k, f:p.f} : null; }
 
 function recipeBody(r, n, act, prep){
-  const rows = recipeRows(r), multi = n > 1, p = prep ? pkgInfo(r) : null;
+  const rows = recipeRows(r), multi = n > 1, p = pkgInfo(r);
   let h = '';
-  if (prep && p) {
+  if (p) {
     const pk = pkgCount(r, n);
     h += `<div class="servbar"><div><span class="tiny">Whole recipe makes</span><div><b>${pl(n, 'serving')}</b></div><span class="tiny">${pl(pk, 'package')} of ${esc(meatName(p.k))}</span></div>
-      <div class="stepper"><button data-a="pickStep" data-id="${esc(r.id)}" data-n="-1" ${pk > 1 ? '' : 'disabled'} aria-label="Fewer packages">−</button><b>${pk}</b><button data-a="pickStep" data-id="${esc(r.id)}" data-n="1" aria-label="More packages">+</button></div></div>
+      <div class="stepper"><button data-a="${act}" data-id="${esc(r.id)}" data-n="-1" ${pk > 1 ? '' : 'disabled'} aria-label="Fewer packages">−</button><b>${pk}</b><button data-a="${act}" data-id="${esc(r.id)}" data-n="1" aria-label="More packages">+</button></div></div>
       <div class="row between" style="margin-top:8px;padding:0 4px"><span class="tiny">Your ${esc(meatName(p.k))} package size (raw)</span><select data-c="pkgsize" data-id="${esc(r.id)}" style="width:auto;padding:6px 10px;font-size:14px">${PKG_SIZES.map(v => `<option value="${v}" ${v === p.lb ? 'selected' : ''}>${v} lb</option>`).join('')}</select></div>`;
   } else {
     h += `<div class="servbar"><div><span class="tiny">${prep ? 'Whole recipe makes' : 'Making'}</span><div><b>${pl(n, 'serving')}</b>${!prep && (r.batch || 1) > 1 && n !== r.batch ? ` <span class="tiny">(recipe makes ${r.batch})</span>` : ''}</div></div>
@@ -1335,6 +1356,44 @@ function targetsBox(){
     <div class="grid2 mt"><div><label class="f" style="color:rgba(255,255,255,.8)">Override calories</label><input inputmode="numeric" placeholder="auto" value="${esc(p.calOverride)}" data-c="prof" data-f="calOverride"></div><div><label class="f" style="color:rgba(255,255,255,.8)">Override protein (g)</label><input inputmode="numeric" placeholder="auto" value="${esc(p.protOverride)}" data-c="prof" data-f="protOverride"></div></div>`;
 }
 
+/* ============ week plan drag & drop (pointer events, works with touch) ============ */
+let dnd = null;
+function dndTarget(x, y){ const el = document.elementFromPoint(x, y); return el && el.closest('.pslot'); }
+document.addEventListener('pointerdown', e => {
+  const h = e.target.closest('.dh'); if (!h || h.classList.contains('off')) return;
+  const slot = h.closest('.pslot'), r = rec(S.plan[slot.dataset.d][slot.dataset.s]); if (!r) return;
+  e.preventDefault();
+  const g = document.createElement('div'); g.className = 'dghost'; g.textContent = r.name; document.body.appendChild(g);
+  g.style.left = e.clientX + 'px'; g.style.top = e.clientY + 'px';
+  slot.classList.add('dragging');
+  dnd = {from:slot, g, x:e.clientX, y:e.clientY, over:null, raf:0};
+  const scroll = () => { if (!dnd) return; const m = 90; if (dnd.y < m) window.scrollBy(0, -10); else if (dnd.y > innerHeight - m - 70) window.scrollBy(0, 10); dndOver(); dnd.raf = requestAnimationFrame(scroll); };
+  dnd.raf = requestAnimationFrame(scroll);
+});
+function dndOver(){
+  const t = dndTarget(dnd.x, dnd.y), over = t && t !== dnd.from ? t : null;
+  if (over !== dnd.over) { if (dnd.over) dnd.over.classList.remove('over'); if (over) over.classList.add('over'); dnd.over = over; }
+}
+document.addEventListener('pointermove', e => {
+  if (!dnd) return; e.preventDefault();
+  dnd.x = e.clientX; dnd.y = e.clientY; dnd.g.style.left = e.clientX + 'px'; dnd.g.style.top = e.clientY + 'px'; dndOver();
+}, {passive:false});
+document.addEventListener('touchmove', e => { if (dnd) e.preventDefault(); }, {passive:false});
+function dndEnd(drop){
+  if (!dnd) return;
+  const {from, over, g, raf} = dnd; cancelAnimationFrame(raf); g.remove(); dnd = null;
+  from.classList.remove('dragging'); if (over) over.classList.remove('over');
+  if (!drop || !over) return;
+  const a = S.plan[from.dataset.d], b = S.plan[over.dataset.d], sa = from.dataset.s, sb = over.dataset.s;
+  const moved = rec(a[sa]).name, had = rec(b[sb]);
+  [a[sa], b[sb]] = [b[sb] || '', a[sa]];
+  save(); render();
+  const where = el => `${DAY_NAMES[el.dataset.d]} ${Object.fromEntries(SLOTS)[el.dataset.s].toLowerCase()}`;
+  toast(had ? `Swapped ${where(from)} and ${where(over)}` : `Moved ${moved} to ${where(over)}`);
+}
+document.addEventListener('pointerup', () => dndEnd(true));
+document.addEventListener('pointercancel', () => dndEnd(false));
+
 /* ============ toast, timers, tooltips ============ */
 let toastT;
 function toast(msg){ const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2200); }
@@ -1415,7 +1474,10 @@ const A = {
   },
   unlog(t){ const l = ensureLog(ui.date); l.entries = l.entries.filter(e => e.id !== t.dataset.id); if (!l.entries.length) delete S.logs[ui.date]; },
   mseg(t){ ui.meals = t.dataset.v; },
-  servStep(t){ const id = t.dataset.id; ui.serv[id] = Math.max(1, servingsFor(id) + +t.dataset.n); },
+  servStep(t){
+    const id = t.dataset.id, r = rec(id), pi = pkgInfo(r), d = +t.dataset.n;
+    ui.serv[id] = pi ? Math.max(1, pkgCount(r, servingsFor(id)) + d) * pi.spp : Math.max(1, servingsFor(id) + d);
+  },
   sseg(t){ ui.shop = t.dataset.v; window.scrollTo(0, 0); },
   pickStep(t){
     const id = t.dataset.id, r = rec(id), pi = pkgInfo(r), d = +t.dataset.n;
@@ -1613,9 +1675,10 @@ document.addEventListener('change', e => {
   }
   if (!k) return;
   if (k === 'pkgsize') {
-    const id = t.dataset.id, r = rec(id), before = pkgCount(r, S.shop.picks[id] || 0);
+    const id = t.dataset.id, r = rec(id), before = pkgCount(r, S.shop.picks[id] || 0), beforeView = ui.serv[id] ? pkgCount(r, ui.serv[id]) : 0;
     S.pkg[id] = +t.value;
     if (before) S.shop.picks[id] = before * pkgInfo(r).spp;
+    if (beforeView) ui.serv[id] = beforeView * pkgInfo(r).spp;
     autoPlan();
   }
   if (k === 'plan') { S.plan[t.dataset.d][t.dataset.s] = t.value; }
