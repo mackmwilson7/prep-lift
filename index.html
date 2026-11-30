@@ -228,6 +228,11 @@ nav button.on{color:var(--accent);background:var(--accent-soft)}
 .task .tt{font-weight:600;font-size:14px}
 .task.k-cook .tt::before{content:'Cook day · ';color:var(--warm);font-weight:800}
 .task.k-night .tt::before{content:'Tonight · ';color:var(--blue);font-weight:800}
+.warnbox{margin-top:12px;background:var(--warm-soft);border-radius:14px;padding:12px 14px;font-size:13px}
+.warnbox b{color:var(--warm)}
+.wrow{display:flex;gap:8px;margin-top:8px;align-items:flex-start}
+.warnbox .ic,.okbox .ic{width:20px;height:20px;border-radius:50%;flex:none;display:grid;place-items:center;font-size:11px;font-weight:800;background:var(--card)}
+.okbox{margin-top:12px;display:flex;gap:8px;align-items:center;background:var(--accent-soft);color:var(--accent);border-radius:14px;padding:10px 12px;font-size:13px;font-weight:600}
 .note{font-size:13px;color:var(--muted);background:transparent;border:1px dashed var(--line2);border-radius:14px;padding:10px 12px;margin-bottom:12px}
 </style>
 </head>
@@ -856,73 +861,73 @@ const SLOT_NAME = Object.fromEntries(SLOTS);
 function planStart(){ const d = new Date(); d.setHours(0,0,0,0); const wd = (d.getDay() + 6) % 7; d.setDate(d.getDate() + (wd === 6 ? 1 : -wd)); return d; }
 function planDate(i){ const d = planStart(); d.setDate(d.getDate() + i); return dateKey(d); }   // i = -1 is the night before Monday
 function prepIdx(k){ return k === 'sun0' ? -1 : DAYS.indexOf(k); }
+/* Each recipe is cooked as a whole batch (one package = one batch) on the latest cook day that is
+   ready before its first meal. Evening cooks can't cover that day's breakfast or lunch. */
+const SLOT_ORD = {b:0, l:1, d:2, s:3};
+/* (meals of the same recipe are always cooked together, so dragging meals changes the cook plan) */
+function prepCfg(){ const P = S.prep || {}; return {day:P.day || 'mon', second:P.second || '', time:P.time || 'evening'}; }
 function buildTasks(){
-  const P = S.prep || {day:'mon', second:''}, c1 = prepIdx(P.day || 'mon'), c2 = P.second ? prepIdx(P.second) : null;
+  const P = prepCfg(), evening = P.time === 'evening';
+  const cookDays = [...new Set([prepIdx(P.day), P.second ? prepIdx(P.second) : null].filter(x => x != null))].sort((x, y) => x - y);
+  const ready = (c, di, s) => evening ? (c < di || (c === di && s === 'd')) : c <= di;
   const T = {}; for (let i = -1; i < 7; i++) T[i] = [];
+  const warn = [];
   const add = (i, id, text, sub, kind) => T[i] && T[i].push({id:`${planDate(i)}|${id}`, text, sub, kind});
-  const cook = {};   // cookIdx -> key -> {total, uses:{rid:count}, frozen:[]}
-  const meals = [];
-  DAYS.forEach((d, di) => SLOTS.forEach(([s]) => {
-    const r = rec(S.plan[d] && S.plan[d][s]); if (!r) return;
-    const pi = pkgInfo(r), cookIdx = c2 != null && di >= c2 ? c2 : c1;
-    const parts = [];
-    r.ing.forEach(l => (l.b || []).forEach(([k, q]) => {
-      if (!BATCH[k] || q == null) return;
-      const amt = q * (pi && pi.k === k ? pi.f : 1);
-      if (di < cookIdx) { parts.push({k, fresh:true}); return; }
-      const g = ((cook[cookIdx] = cook[cookIdx] || {})[k] = cook[cookIdx][k] || {total:0, uses:{}, frozen:[]});
-      g.total += amt; g.uses[r.id] = (g.uses[r.id] || 0) + 1;
-      parts.push({k});
-      if (di - cookIdx > 3 && !g.frozen.includes(di)) g.frozen.push(di);
-    }));
-    meals.push({d, di, s, r, parts, cookIdx});
-  }));
-  // batch-cook day(s)
-  Object.entries(cook).forEach(([ci, keys]) => {
-    ci = +ci;
-    let portions = new Set(), frozenDays = new Set();
-    Object.entries(keys).forEach(([k, g]) => {
-      const uses = Object.entries(g.uses).map(([id, n]) => `${SHORT(rec(id))} ×${n}`).join(', ');
-      if (BATCH[k] === 'meat') {
-        const seas = Object.keys(g.uses).filter(id => SEASON[id]).map(id => `${SHORT(rec(id))}: ${SEASON[id]}`).join(' · ');
-        add(ci, `cook-${k}`, `Cook ${ceilTo(g.total * 1.33 / 16, .25)} lb raw ${meatName(k)} (≈ ${fmtK(k, g.total)} cooked)`, `For ${uses}.${seas ? ' Season each portion: ' + seas + '.' : ''}`, 'cook');
-      } else if (k === 'rice') add(ci, 'cook-rice', `Cook ${fmtVol(g.total / 3)} dry rice (≈ ${fmtVol(g.total)} cooked)`, `For ${uses}.`, 'cook');
-      else add(ci, `cook-${k}`, `Cook ${fmtVol(g.total)} dry ${catInfo(k).n.toLowerCase()}`, `For ${uses}.`, 'cook');
-      g.frozen.forEach(x => frozenDays.add(x));
-    });
-    meals.filter(m => m.cookIdx === ci && m.parts.some(p => !p.fresh)).forEach(m => portions.add(m.d + m.s));
-    if (portions.size) add(ci, 'portion', `Portion into ${portions.size} containers and label each with its day`, 'Let everything cool first, then refrigerate within 2 hours of cooking.', 'cook');
-    if (frozenDays.size) {
-      const list = [...frozenDays].sort().map(i => DAY_SHORT[DAYS[i]]).join(', ');
-      add(ci, 'freeze', `Freeze the portions for ${list}`, 'Cooked meat keeps 3–4 days in the fridge, so anything eaten later goes in the freezer.', 'cook');
+  const dayName = i => i === -1 ? 'Sunday night' : DAY_NAMES[DAYS[i]];
+  const occ = {};
+  DAYS.forEach((d, di) => SLOTS.forEach(([s]) => { const r = rec(S.plan[d] && S.plan[d][s]); if (r) (occ[r.id] = occ[r.id] || []).push({d, di, s, r}); }));
+  const mealCook = {}, portions = {};
+  Object.entries(occ).forEach(([id, list]) => {
+    const r = rec(id), pi = pkgInfo(r);
+    const keys = []; r.ing.forEach(l => (l.b || []).forEach(([k, q]) => { if (BATCH[k] && q != null && !keys.some(x => x[0] === k)) keys.push([k, q]); }));
+    if (!keys.length) return;
+    list.sort((x, y) => x.di - y.di || SLOT_ORD[x.s] - SLOT_ORD[y.s]);
+    const size = list.length;   // the whole recipe is made at once
+    for (let i = 0; i < list.length; i += size) {
+      const batch = list.slice(i, i + size), first = batch[0], n = batch.length;
+      const cands = cookDays.filter(c => ready(c, first.di, first.s)), c = cands.length ? Math.max(...cands) : null;
+      if (c == null) {
+        warn.push(`${DAY_NAMES[first.d]} ${SLOT_NAME[first.s].toLowerCase()} (${r.name}) comes before your first cook${evening ? ' (you cook in the evening)' : ''}. Add a Sunday-night cook, or drag it to a later meal.`);
+        batch.forEach(m => mealCook[m.d + m.s] = {none:true});
+        continue;
+      }
+      batch.filter(m => m.di - c > 4).forEach(m => warn.push(`${DAY_NAMES[m.d]} ${SLOT_NAME[m.s].toLowerCase()} (${r.name}) would be ${m.di - c} days old. Cooked food keeps about 3–4 days in the fridge, so drag it earlier in the week or pick a cook day closer to it.`));
+      const parts = keys.map(([k, q]) => {
+        if (BATCH[k] === 'meat') return pi && pi.k === k && n <= pi.spp ? `${pi.lb} lb raw ${meatName(k)} (1 package)` : `about ${ceilTo(q * (pi && pi.k === k ? pi.f : 1) * n * 1.33 / 16, .25)} lb raw ${meatName(k)}`;
+        if (k === 'rice') return `${fmtVol(q * n / 3)} dry rice`;
+        return `${fmtVol(q * n)} dry ${catInfo(k).n.toLowerCase()}`;
+      });
+      const days = [...new Set(batch.map(m => DAY_SHORT[m.d]))].join(', ');
+      add(c, `batch-${id}-${i}`, `Make ${r.name}${n > 1 ? ` (all ${n})` : ''}`, `Cook ${parts.join(' and ')}${SEASON[id] ? `. Season the meat with ${SEASON[id]}` : ''}. For ${days}.`, 'cook');
+      portions[c] = (portions[c] || 0) + n;
+      batch.forEach(m => mealCook[m.d + m.s] = {c, keys:keys.map(x => x[0])});
     }
   });
-  // night-before tasks + daily meals
-  meals.forEach(m => {
-    const lbl = SLOT_NAME[m.s];
-    const frozen = m.parts.some(p => !p.fresh) && m.di - m.cookIdx > 3;
-    if (frozen) add(m.di - 1, `thaw-${m.d}${m.s}`, `Move tomorrow's ${lbl.toLowerCase()} (${SHORT(m.r)}) from the freezer to the fridge`, '', 'night');
-    if (OATS(m.r)) add(m.di - 1, `oats-${m.d}${m.s}`, `Make ${m.r.name.toLowerCase()} for tomorrow`, '5 min. They need to sit in the fridge overnight.', 'night');
-    const steps = [];
-    const re = [...new Set(m.parts.filter(p => !p.fresh).map(p => p.k === 'rice' || p.k === 'quinoa' ? catInfo(p.k).n.split(' ')[0].toLowerCase() : meatName(p.k).replace(/^93% lean /, '').replace(/, 93% lean$/, '')))];
-    const freshCook = [...new Set(m.parts.filter(p => p.fresh).map(p => p.k === 'rice' ? 'rice' : meatName(p.k)))];
-    if (OATS(m.r)) steps.push('Grab the jar from the fridge');
-    if (re.length) steps.push(`Reheat the ${re.join(' and ')}`);
-    if (freshCook.length) steps.push(`Cook the ${freshCook.join(' and ')} fresh`);
-    const has = k => m.r.ing.some(l => (l.b || []).some(([kk]) => kk === k));
+  Object.entries(portions).forEach(([c, n]) => add(+c, 'portion', `Portion into ${n} containers and label each with its day`, 'Let it cool, then refrigerate within 2 hours of cooking.', 'cook'));
+  // meals + night-before
+  DAYS.forEach((d, di) => SLOTS.forEach(([s]) => {
+    const r = rec(S.plan[d] && S.plan[d][s]); if (!r) return;
+    const lbl = SLOT_NAME[s], mc = mealCook[d + s] || {}, steps = [];
+    if (OATS(r)) { add(di - 1, `oats-${d}${s}`, `Make ${r.name.toLowerCase()} for tomorrow`, '5 min. They need to sit in the fridge overnight.', 'night'); steps.push('Grab the jar from the fridge'); }
+    if (mc.keys) {
+      const names = mc.keys.map(k => k === 'rice' || k === 'quinoa' ? k : meatName(k).replace(/^93% lean /, '').replace(/, 93% lean$/, ''));
+      steps.push(mc.c === di ? 'Eat it fresh from tonight\'s cook' : `Reheat the ${names.join(' and ')}`);
+    }
+    const has = k => r.ing.some(l => (l.b || []).some(([kk]) => kk === k));
     if (has('steak')) steps.push('Sear the steak (about 10 min)');
     if (has('ricenoodles')) steps.push('Cook the rice noodles (about 5 min)');
     if (has('sweetpotato')) steps.push('Roast the sweet potato (about 20–25 min)');
-    if (!OATS(m.r)) {
+    if (!OATS(r)) {
       const skip = new Set(['sweetpotato', 'garlic', 'ginger', 'lemon', 'lime', 'greenonion', 'banana', 'blueberries']);
-      const fresh = [...new Set(m.r.ing.flatMap(l => (l.b || []).filter(([k, q]) => q != null && catInfo(k).s === 'Produce' && !skip.has(k)).map(([k]) => catInfo(k).n.toLowerCase())))].slice(0, 4);
+      const fresh = [...new Set(r.ing.flatMap(l => (l.b || []).filter(([k, q]) => q != null && catInfo(k).s === 'Produce' && !skip.has(k)).map(([k]) => catInfo(k).n.toLowerCase())))].slice(0, 4);
       if (fresh.length) steps.push(`Add fresh ${fresh.join(', ')}`);
-      if (!re.length && !freshCook.length && !steps.length) steps.push('Assemble (a few minutes)');
+      if (!steps.length) steps.push('Assemble (a few minutes)');
     }
-    add(m.di, `meal-${m.s}`, `${lbl}: ${m.r.name}`, steps.join(' · '), 'meal');
-  });
+    add(di, `meal-${s}`, `${lbl}: ${r.name}`, steps.join(' · '), 'meal');
+  }));
   const ord = {cook:0, meal:1, night:2};
-  Object.values(T).forEach(a => a.sort((x, y) => ord[x.kind] - ord[y.kind]));
+  Object.values(T).forEach(x => x.sort((p, q) => ord[p.kind] - ord[q.kind]));
+  T.warn = warn;
   return T;
 }
 function taskList(tasks){
@@ -930,11 +935,14 @@ function taskList(tasks){
   return tasks.map(t => `<div class="task ${done[t.id] ? 'done' : ''} k-${t.kind}" data-a="toggleTask" data-id="${esc(t.id)}"><span class="tbox">${done[t.id] ? '✓' : ''}</span><div class="grow"><div class="tt">${esc(t.text)}</div>${t.sub ? `<div class="tiny">${esc(t.sub)}</div>` : ''}</div></div>`).join('');
 }
 function prepSettings(){
-  const P = S.prep || {day:'mon', second:''};
-  const opts = (sel, none) => (none ? `<option value="">${none}</option>` : '') + [['sun0', 'Sunday (night before)'], ...DAYS.map(d => [d, DAY_NAMES[d]])].map(([v, l]) => `<option value="${v}" ${v === sel ? 'selected' : ''}>${l}</option>`).join('');
-  return `<div class="card"><h3>Your prep schedule</h3><p class="tiny">Each day below gets a to-do list built from your plan: what to cook, what to freeze or thaw, and what to make the night before.</p>
-    <div class="grid2 mt"><div><label class="f">Batch-cook day</label><select data-c="prepset" data-f="day">${opts(P.day || 'mon')}</select></div>
-    <div><label class="f">Second cook day (optional)</label><select data-c="prepset" data-f="second">${opts(P.second, 'None (freeze instead)')}</select></div></div></div>`;
+  const P = prepCfg(), W = buildTasks().warn;
+  const opts = (sel, none) => (none ? `<option value="">${none}</option>` : '') + [['sun0', 'Sunday night'], ...DAYS.map(d => [d, DAY_NAMES[d]])].map(([v, l]) => `<option value="${v}" ${v === sel ? 'selected' : ''}>${l}</option>`).join('');
+  return `<div class="card"><h3>Your prep schedule</h3><p class="tiny">Each day below gets a to-do list built from your plan: what to cook, what to reheat, and what to make the night before.</p>
+    <div class="grid2 mt"><div><label class="f">First cook day</label><select data-c="prepset" data-f="day">${opts(P.day)}</select></div>
+    <div><label class="f">Second cook day</label><select data-c="prepset" data-f="second">${opts(P.second, 'None')}</select></div></div>
+    <div class="mt"><label class="f">When do you cook?</label><select data-c="prepset" data-f="time"><option value="evening" ${P.time === 'evening' ? 'selected' : ''}>Evening, after work</option><option value="day" ${P.time === 'day' ? 'selected' : ''}>Earlier in the day</option></select></div>
+    <p class="tiny">Each recipe is cooked all at once, on the cook day right before its first meal.</p>
+    ${W.length ? `<div class="warnbox"><b>Heads up</b>${W.map(w => `<div class="wrow"><span class="ic c-warm">!</span><span>${esc(w)}</span></div>`).join('')}</div>` : `<div class="okbox"><span class="ic c-green">✓</span> Every meal is cooked in time and eaten within 4 days.</div>`}</div>`;
 }
 
 function viewPlan(){
@@ -1789,7 +1797,7 @@ document.addEventListener('change', e => {
     if (beforeView) ui.serv[id] = beforeView * pkgInfo(r).spp;
     autoPlan();
   }
-  if (k === 'prepset') { S.prep = S.prep || {day:'mon', second:''}; S.prep[t.dataset.f] = t.value; }
+  if (k === 'prepset') { S.prep = Object.assign(prepCfg(), S.prep || {}); S.prep[t.dataset.f] = t.value; }
   else if (k === 'plan') { S.plan[t.dataset.d][t.dataset.s] = t.value; }
   else if (k === 'draft') { ui.draft[t.dataset.f] = t.value; }
   else if (k === 'dIng') { ui.draft.ing[+t.dataset.r][t.dataset.f] = t.value; return; }
