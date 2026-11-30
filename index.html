@@ -218,6 +218,16 @@ nav button.on{color:var(--accent);background:var(--accent-soft)}
 .psel{border:none;background:transparent;font-weight:700;padding:8px 4px;font-size:14px;-webkit-appearance:none;appearance:none;text-overflow:ellipsis;cursor:pointer}
 .psel:focus{border:none}
 .dghost{position:fixed;z-index:60;pointer-events:none;background:var(--card);border-radius:12px;padding:10px 14px;box-shadow:0 10px 30px rgba(0,0,0,.22);font-weight:700;font-size:14px;max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transform:translate(-20px,-50%) rotate(-2deg)}
+.todo{margin-top:12px}
+.todoh{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:800;margin:0 2px 4px}
+.task{display:flex;gap:10px;align-items:flex-start;padding:9px 2px;border-top:1px solid var(--line);cursor:pointer}
+.todo .task:first-of-type,.todoh+.task{border-top:none}
+.tbox{width:22px;height:22px;flex:none;border-radius:50%;border:2px solid var(--line2);display:grid;place-items:center;color:#fff;font-size:12px;margin-top:1px}
+.task.done .tbox{background:var(--accent);border-color:var(--accent)}
+.task.done .tt{text-decoration:line-through;color:var(--muted)}
+.task .tt{font-weight:600;font-size:14px}
+.task.k-cook .tt::before{content:'Cook day · ';color:var(--warm);font-weight:800}
+.task.k-night .tt::before{content:'Tonight · ';color:var(--blue);font-weight:800}
 .note{font-size:13px;color:var(--muted);background:transparent;border:1px dashed var(--line2);border-radius:14px;padding:10px 12px;margin-bottom:12px}
 </style>
 </head>
@@ -265,7 +275,7 @@ function frac(x){
   return ((whole ? whole : '') + best[1]) || '0';
 }
 function fmtVol(tsp){
-  if (tsp >= 12) { const c = tsp / 48; return `${frac(c)} cup${c > 1.05 ? 's' : ''}`; }
+  if (tsp >= 12) { const f = frac(tsp / 48); return `${f} cup${f === '1' || /^[¼⅓½⅔¾]$/.test(f) ? '' : 's'}`; }
   if (tsp >= 3) return `${frac(tsp / 3)} tbsp`;
   return `${frac(tsp)} tsp`;
 }
@@ -594,7 +604,7 @@ function defaults(){
     recipes:clone(RECIPES), catalog:{}, plan:Object.fromEntries(DAYS.map(d => [d, {b:'', l:'', d:'', s:''}])),
     shop:{picks:{}, checked:{}, extras:[], have:{}},
     days:clone(WORKOUTS), active:null, history:[],
-    logs:{}, weights:[], pkg:{}
+    logs:{}, weights:[], pkg:{}, prep:{day:'mon', second:''}, todo:{}
   };
 }
 function migrate(d){
@@ -808,6 +818,7 @@ function viewToday(){
       </div>
     </div>
   </div>
+  ${(() => { if (!isToday) return ''; const T = buildTasks(); const list = Object.entries(T).flatMap(([i, ts]) => planDate(+i) === k ? ts : []); return list.length ? `<h2>Today's to-do</h2><div class="card todo" style="padding:6px 16px">${taskList(list)}</div>` : ''; })()}
   ${planned ? `<h2>Planned for ${isToday ? 'today' : 'this day'}</h2><div class="card">${planned}</div>` : `<h2>Planned for ${isToday ? 'today' : 'this day'}</h2><div class="card"><p class="sub" style="margin:0">Nothing planned. Pick what you're making in <button class="link" data-a="go" data-tab="meals" data-m="prep">Meals → Prep</button> and your week fills in.</p></div>`}
   <h2>Extras & snacks</h2>
   <div class="card">
@@ -834,6 +845,98 @@ function viewMeals(){
   return `<div class="eyebrow">What you're eating</div><h1>Meals</h1>${seg}${ui.meals === 'plan' ? viewPlan() : ui.meals === 'prep' ? viewPrep() : viewRecipes()}`;
 }
 
+/* ============ daily to-do (generated from the week plan) ============ */
+const BATCH = {chicken:'meat', turkey:'meat', beef:'meat', rice:'grain', quinoa:'grain'};   // steak is cooked fresh
+const SEASON = {medbowl:'lemon, garlic, oregano & paprika', burrito:'taco seasoning', hothoney:'paprika, garlic powder & chili flakes', korean:'garlic & ginger',
+  fajitas:'fajita seasoning', thai:'salt & pepper (the peanut sauce adds the flavor)', wrap:'salt & pepper', miso:'salt & pepper', sesame:'salt & pepper'};
+const SHORT = r => r.name.replace(/ (bowl|noodles|salad|wrap)$/i, '').replace(/^(Blueberry protein|Chocolate peanut butter) /, '');
+const OATS = r => /overnight/i.test(r.name + ' ' + (r.steps || ''));
+const SLOT_NAME = Object.fromEntries(SLOTS);
+// the week the plan is for: Mon–Sun starting this Monday (on Sundays, the week starting tomorrow)
+function planStart(){ const d = new Date(); d.setHours(0,0,0,0); const wd = (d.getDay() + 6) % 7; d.setDate(d.getDate() + (wd === 6 ? 1 : -wd)); return d; }
+function planDate(i){ const d = planStart(); d.setDate(d.getDate() + i); return dateKey(d); }   // i = -1 is the night before Monday
+function prepIdx(k){ return k === 'sun0' ? -1 : DAYS.indexOf(k); }
+function buildTasks(){
+  const P = S.prep || {day:'mon', second:''}, c1 = prepIdx(P.day || 'mon'), c2 = P.second ? prepIdx(P.second) : null;
+  const T = {}; for (let i = -1; i < 7; i++) T[i] = [];
+  const add = (i, id, text, sub, kind) => T[i] && T[i].push({id:`${planDate(i)}|${id}`, text, sub, kind});
+  const cook = {};   // cookIdx -> key -> {total, uses:{rid:count}, frozen:[]}
+  const meals = [];
+  DAYS.forEach((d, di) => SLOTS.forEach(([s]) => {
+    const r = rec(S.plan[d] && S.plan[d][s]); if (!r) return;
+    const pi = pkgInfo(r), cookIdx = c2 != null && di >= c2 ? c2 : c1;
+    const parts = [];
+    r.ing.forEach(l => (l.b || []).forEach(([k, q]) => {
+      if (!BATCH[k] || q == null) return;
+      const amt = q * (pi && pi.k === k ? pi.f : 1);
+      if (di < cookIdx) { parts.push({k, fresh:true}); return; }
+      const g = ((cook[cookIdx] = cook[cookIdx] || {})[k] = cook[cookIdx][k] || {total:0, uses:{}, frozen:[]});
+      g.total += amt; g.uses[r.id] = (g.uses[r.id] || 0) + 1;
+      parts.push({k});
+      if (di - cookIdx > 3 && !g.frozen.includes(di)) g.frozen.push(di);
+    }));
+    meals.push({d, di, s, r, parts, cookIdx});
+  }));
+  // batch-cook day(s)
+  Object.entries(cook).forEach(([ci, keys]) => {
+    ci = +ci;
+    let portions = new Set(), frozenDays = new Set();
+    Object.entries(keys).forEach(([k, g]) => {
+      const uses = Object.entries(g.uses).map(([id, n]) => `${SHORT(rec(id))} ×${n}`).join(', ');
+      if (BATCH[k] === 'meat') {
+        const seas = Object.keys(g.uses).filter(id => SEASON[id]).map(id => `${SHORT(rec(id))}: ${SEASON[id]}`).join(' · ');
+        add(ci, `cook-${k}`, `Cook ${ceilTo(g.total * 1.33 / 16, .25)} lb raw ${meatName(k)} (≈ ${fmtK(k, g.total)} cooked)`, `For ${uses}.${seas ? ' Season each portion: ' + seas + '.' : ''}`, 'cook');
+      } else if (k === 'rice') add(ci, 'cook-rice', `Cook ${fmtVol(g.total / 3)} dry rice (≈ ${fmtVol(g.total)} cooked)`, `For ${uses}.`, 'cook');
+      else add(ci, `cook-${k}`, `Cook ${fmtVol(g.total)} dry ${catInfo(k).n.toLowerCase()}`, `For ${uses}.`, 'cook');
+      g.frozen.forEach(x => frozenDays.add(x));
+    });
+    meals.filter(m => m.cookIdx === ci && m.parts.some(p => !p.fresh)).forEach(m => portions.add(m.d + m.s));
+    if (portions.size) add(ci, 'portion', `Portion into ${portions.size} containers and label each with its day`, 'Let everything cool first, then refrigerate within 2 hours of cooking.', 'cook');
+    if (frozenDays.size) {
+      const list = [...frozenDays].sort().map(i => DAY_SHORT[DAYS[i]]).join(', ');
+      add(ci, 'freeze', `Freeze the portions for ${list}`, 'Cooked meat keeps 3–4 days in the fridge, so anything eaten later goes in the freezer.', 'cook');
+    }
+  });
+  // night-before tasks + daily meals
+  meals.forEach(m => {
+    const lbl = SLOT_NAME[m.s];
+    const frozen = m.parts.some(p => !p.fresh) && m.di - m.cookIdx > 3;
+    if (frozen) add(m.di - 1, `thaw-${m.d}${m.s}`, `Move tomorrow's ${lbl.toLowerCase()} (${SHORT(m.r)}) from the freezer to the fridge`, '', 'night');
+    if (OATS(m.r)) add(m.di - 1, `oats-${m.d}${m.s}`, `Make ${m.r.name.toLowerCase()} for tomorrow`, '5 min. They need to sit in the fridge overnight.', 'night');
+    const steps = [];
+    const re = [...new Set(m.parts.filter(p => !p.fresh).map(p => p.k === 'rice' || p.k === 'quinoa' ? catInfo(p.k).n.split(' ')[0].toLowerCase() : meatName(p.k).replace(/^93% lean /, '').replace(/, 93% lean$/, '')))];
+    const freshCook = [...new Set(m.parts.filter(p => p.fresh).map(p => p.k === 'rice' ? 'rice' : meatName(p.k)))];
+    if (OATS(m.r)) steps.push('Grab the jar from the fridge');
+    if (re.length) steps.push(`Reheat the ${re.join(' and ')}`);
+    if (freshCook.length) steps.push(`Cook the ${freshCook.join(' and ')} fresh`);
+    const has = k => m.r.ing.some(l => (l.b || []).some(([kk]) => kk === k));
+    if (has('steak')) steps.push('Sear the steak (about 10 min)');
+    if (has('ricenoodles')) steps.push('Cook the rice noodles (about 5 min)');
+    if (has('sweetpotato')) steps.push('Roast the sweet potato (about 20–25 min)');
+    if (!OATS(m.r)) {
+      const skip = new Set(['sweetpotato', 'garlic', 'ginger', 'lemon', 'lime', 'greenonion', 'banana', 'blueberries']);
+      const fresh = [...new Set(m.r.ing.flatMap(l => (l.b || []).filter(([k, q]) => q != null && catInfo(k).s === 'Produce' && !skip.has(k)).map(([k]) => catInfo(k).n.toLowerCase())))].slice(0, 4);
+      if (fresh.length) steps.push(`Add fresh ${fresh.join(', ')}`);
+      if (!re.length && !freshCook.length && !steps.length) steps.push('Assemble (a few minutes)');
+    }
+    add(m.di, `meal-${m.s}`, `${lbl}: ${m.r.name}`, steps.join(' · '), 'meal');
+  });
+  const ord = {cook:0, meal:1, night:2};
+  Object.values(T).forEach(a => a.sort((x, y) => ord[x.kind] - ord[y.kind]));
+  return T;
+}
+function taskList(tasks){
+  const done = (S.todo = S.todo || {});
+  return tasks.map(t => `<div class="task ${done[t.id] ? 'done' : ''} k-${t.kind}" data-a="toggleTask" data-id="${esc(t.id)}"><span class="tbox">${done[t.id] ? '✓' : ''}</span><div class="grow"><div class="tt">${esc(t.text)}</div>${t.sub ? `<div class="tiny">${esc(t.sub)}</div>` : ''}</div></div>`).join('');
+}
+function prepSettings(){
+  const P = S.prep || {day:'mon', second:''};
+  const opts = (sel, none) => (none ? `<option value="">${none}</option>` : '') + [['sun0', 'Sunday (night before)'], ...DAYS.map(d => [d, DAY_NAMES[d]])].map(([v, l]) => `<option value="${v}" ${v === sel ? 'selected' : ''}>${l}</option>`).join('');
+  return `<div class="card"><h3>Your prep schedule</h3><p class="tiny">Each day below gets a to-do list built from your plan: what to cook, what to freeze or thaw, and what to make the night before.</p>
+    <div class="grid2 mt"><div><label class="f">Batch-cook day</label><select data-c="prepset" data-f="day">${opts(P.day || 'mon')}</select></div>
+    <div><label class="f">Second cook day (optional)</label><select data-c="prepset" data-f="second">${opts(P.second, 'None (freeze instead)')}</select></div></div></div>`;
+}
+
 function viewPlan(){
   const t = targets(), wk = weekdayKey();
   let tk = 0, tp = 0;
@@ -841,10 +944,13 @@ function viewPlan(){
   const ak = Math.round(tk / 7), ap = Math.round(tp / 7), gap = t.cal - ak;
   let h = `<p class="sub" style="margin-top:0">Filled in from what you pick in <button class="link" data-a="mseg" data-v="prep">Prep</button>. Changing your picks refills the week, so make your changes here after you're done picking.</p>
     ${coverageCard()}
+    ${prepSettings()}
     <div class="note"><b style="color:var(--ink)">Move meals around:</b> press and drag the <span class="dhi">⠿</span> handle onto another meal to swap them, or onto an empty spot to move it. Tap a meal's name to pick a different recipe.</div>`;
-  DAYS.forEach(d => {
-    const x = dayTotals(d);
-    h += `<div class="card dayplan"><div class="row between" style="margin-bottom:4px"><h3>${DAY_NAMES[d]} ${d === wk ? '<span class="pill today-tag">Today</span>' : ''}</h3><span class="tiny">${x.kcal} kcal · ${x.p}g</span></div>`;
+  const T = buildTasks(), today = dateKey();
+  if (T[-1].length) h += `<div class="card dayplan"><div class="row between"><h3>Sunday night ${planDate(-1) === today ? '<span class="pill today-tag">Tonight</span>' : ''}</h3><span class="tiny">${niceDate(planDate(-1))}</span></div><div class="todo">${taskList(T[-1])}</div></div>`;
+  DAYS.forEach((d, di) => {
+    const x = dayTotals(d), dk = planDate(di);
+    h += `<div class="card dayplan"><div class="row between" style="margin-bottom:4px"><h3>${DAY_NAMES[d]} <span class="tiny" style="font-weight:600">${keyToDate(dk).toLocaleDateString(undefined, {month:'short', day:'numeric'})}</span> ${dk === today ? '<span class="pill today-tag">Today</span>' : ''}</h3><span class="tiny">${x.kcal} kcal · ${x.p}g</span></div>`;
     SLOTS.forEach(([s, lbl]) => {
       const id = S.plan[d] && S.plan[d][s], r = rec(id);
       h += `<div class="pslot ${r ? '' : 'empty'}" data-d="${d}" data-s="${s}">
@@ -852,6 +958,7 @@ function viewPlan(){
         <span class="plbl">${lbl}</span>
         <select class="psel" data-c="plan" data-d="${d}" data-s="${s}" aria-label="${DAY_NAMES[d]} ${lbl}">${recipeOptions(id, 'Empty')}</select></div>`;
     });
+    if (T[di].length) h += `<div class="todo"><div class="todoh">To do</div>${taskList(T[di])}</div>`;
     h += `</div>`;
   });
   h += `<button class="ghost block" data-a="refillPlan">Refill from my Prep picks</button>`;
@@ -1450,6 +1557,7 @@ const A = {
   go(t){ ui.tab = t.dataset.tab; if (t.dataset.w) ui.wview = t.dataset.w; if (t.dataset.m) { ui.meals = t.dataset.m; ui.draft = null; } if (t.dataset.sv) ui.shop = t.dataset.sv; window.scrollTo(0, 0); },
   dateShift(t){ const k = shiftKey(ui.date, +t.dataset.n); if (k > dateKey()) return false; ui.date = k; ui.swap = null; },
   dateToday(){ ui.date = dateKey(); },
+  toggleTask(t){ S.todo = S.todo || {}; const id = t.dataset.id; if (S.todo[id]) delete S.todo[id]; else S.todo[id] = true; },
   swapOpen(t){ ui.swap = t.dataset.s; ui.swapMode = 'recipe'; },
   swapClose(){ ui.swap = null; },
   swapMode(t){ ui.swapMode = t.dataset.v; },
@@ -1681,7 +1789,8 @@ document.addEventListener('change', e => {
     if (beforeView) ui.serv[id] = beforeView * pkgInfo(r).spp;
     autoPlan();
   }
-  if (k === 'plan') { S.plan[t.dataset.d][t.dataset.s] = t.value; }
+  if (k === 'prepset') { S.prep = S.prep || {day:'mon', second:''}; S.prep[t.dataset.f] = t.value; }
+  else if (k === 'plan') { S.plan[t.dataset.d][t.dataset.s] = t.value; }
   else if (k === 'draft') { ui.draft[t.dataset.f] = t.value; }
   else if (k === 'dIng') { ui.draft.ing[+t.dataset.r][t.dataset.f] = t.value; return; }
   else if (k === 'ex') {
