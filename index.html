@@ -252,6 +252,13 @@ nav button.on{color:var(--accent);background:var(--accent-soft)}
 .nurow input{padding:6px 2px;text-align:center;font-size:14px}
 .drow{display:grid;grid-template-columns:1fr 120px 30px;gap:6px;margin-bottom:6px}.drow select{font-size:14px;padding:8px 6px}
 .steps-ol{padding-left:20px;font-size:13px;line-height:1.5}.steps-ol li{margin:6px 0}
+.covfloat{position:sticky;top:0;z-index:6;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:10px 12px;margin:10px 0 12px;box-shadow:0 6px 18px rgba(23,33,29,.10)}
+@supports (top: env(safe-area-inset-top)){.covfloat{top:env(safe-area-inset-top)}}
+.covgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.cv b{font-size:13px}.cvn{font-size:12px;font-weight:800;color:var(--muted)}
+.cv .bar{margin-top:4px}
+.cvm{font-size:12px;font-weight:800;color:var(--accent);margin-top:3px}.cvm.need{color:var(--warm)}
+.cvdays{width:auto;padding:4px 8px;font-size:13px}
 .note{font-size:13px;color:var(--muted);background:transparent;border:1px dashed var(--line2);border-radius:14px;padding:10px 12px;margin-bottom:12px}
 </style>
 </head>
@@ -324,7 +331,7 @@ function parseQty(s){
 const SECTIONS = ['Produce','Meat','Dairy & deli','Bakery','Frozen','Pantry','Spices & sauces','Other'];
 const CAT = {
   oats:{n:'Rolled oats',s:'Pantry',u:'g'},
-  yogurt:{n:'Nonfat Greek yogurt',s:'Dairy & deli',u:'g'},
+  yogurt:{n:'Fage Total 0% Greek yogurt',s:'Dairy & deli',u:'g'},
   protein:{n:'Vanilla protein powder',s:'Pantry',u:'scoop'},
   chia:{n:'Chia seeds',s:'Pantry',u:'tsp'},
   almondmilk:{n:'Unsweetened almond milk',s:'Dairy & deli',u:'tsp'},
@@ -752,7 +759,7 @@ function ring(pct){
 
 /* ============ nutrition (per 100 g, as you'd weigh it in your bowl: meat, rice, noodles, quinoa cooked) ============ */
 const NUTR = {
-  oats:[379,13.2,67.7,6.5], yogurt:[59,10.2,3.6,0.4], protein:[400,80,10,5], chocprotein:[390,75,12,6], chia:[486,16.5,42.1,30.7],
+  oats:[379,13.2,67.7,6.5], yogurt:[53,10.6,2.9,0], protein:[400,80,10,5], chocprotein:[390,75,12,6], chia:[486,16.5,42.1,30.7],
   almondmilk:[15,0.6,0.6,1.2], blueberries:[57,0.7,14.5,0.3], maple:[260,0,67,0.1], granola:[470,10,64,20], banana:[89,1.1,22.8,0.3],
   pb:[588,25,20,50], chicken:[165,31,0,3.6], turkey:[200,25.3,0,11], beef:[205,27,0,9.5], steak:[200,30,0,8], rice:[130,2.7,28.2,0.3],
   cucumber:[15,0.7,3.6,0.1], tomatoes:[18,0.9,3.9,0.2], redonion:[40,1.1,9.3,0.1], hummus:[166,7.9,14.3,9.6], tzatziki:[100,4,5,7],
@@ -897,7 +904,7 @@ function viewToday(){
 
 /* ---- Amazon handoff: clean search names and how many to buy ---- */
 const SEARCH = {rice:'jasmine rice', corn:'frozen sweet corn', blackbeans:'canned black beans', chicken:'boneless skinless chicken breast', turkey:'93% lean ground turkey', beef:'93% lean ground beef',
-  steak:'sirloin steak', yogurt:'nonfat plain greek yogurt', protein:'vanilla protein powder', chocprotein:'chocolate protein powder', greenonion:'green onions', almondmilk:'unsweetened almond milk',
+  steak:'sirloin steak', yogurt:'Fage Total 0% Greek yogurt', protein:'vanilla protein powder', chocprotein:'chocolate protein powder', greenonion:'green onions', almondmilk:'unsweetened almond milk',
   ricenoodles:'rice noodles', kale:'kale', carrots:'shredded carrots', wwtortilla:'whole wheat tortillas large', flourtortilla:'small flour tortillas', avospray:'avocado oil spray', soy:'low sodium soy sauce'};
 const wfURL = q => 'https://www.wholefoodsmarket.com/grocery/search?k=' + encodeURIComponent(q);
 const searchName = k => SEARCH[k] || catInfo(k).n.replace(/\s*\(.*?\)\s*/g, ' ').trim().toLowerCase();
@@ -947,9 +954,32 @@ function proteinSplit(r, n){
     </div>`;
 }
 function cwText(r, n, w){ const k = recipeMeat(r), each = w / n; return `Put <b>${r0(each)} g</b> in each container (≈ ${r0(each * nu(k)[1] / 100)} g protein each).`; }
+function prepCoverage(){
+  const pk = picks(), days = +S.planDays || 7, out = {};
+  [['b','breakfast'],['l','lunch'],['d','dinner'],['s','snack']].forEach(([s, cat]) => {
+    let n = 0, prot = 0, protN = 0;
+    Object.entries(pk).forEach(([id, c]) => { const r = rec(id); if (r.cat !== cat) return; n += c; if (recipeMeat(r)) { prot += c * mealProtein(); protN += c; } });
+    out[s] = {n, prot, protN, need:days};
+  });
+  return out;
+}
+function coverFloat(){
+  const cv = prepCoverage(), days = +S.planDays || 7;
+  const cell = (s, lbl) => {
+    const c = cv[s], left = days - c.n, pct = Math.min(100, c.n / days * 100);
+    const msg = left > 0 ? `${left} more` : left === 0 ? 'All set ✓' : `${-left} extra`;
+    return `<div class="cv"><div class="row between"><b>${lbl}</b><span class="cvn">${c.n}/${days}</span></div>
+      <div class="bar"><i style="width:${pct}%;${left > 0 ? 'background:var(--warm)' : ''}"></i></div>
+      <div class="cvm ${left > 0 ? 'need' : ''}">${msg}</div>
+      <div class="tiny" style="white-space:nowrap">${c.protN ? `P ${fmtN(c.prot)}/${fmtN(days * mealProtein())} g` : c.n ? 'P: weigh it' : '&nbsp;'}</div></div>`;
+  };
+  return `<div class="covfloat"><div class="covgrid">${cell('b', 'Breakfast')}${cell('l', 'Lunch')}${cell('d', 'Dinner')}</div>
+    <div class="row between" style="margin-top:6px"><span class="tiny">${cv.s.n ? `${pl(cv.s.n, 'snack')} picked · ` : ''}Each meal = one ${mealProtein()} g protein portion (P = protein)</span>
+    <select class="cvdays" data-c="pdays">${[5, 6, 7].map(n => `<option value="${n}" ${n === days ? 'selected' : ''}>${n} days</option>`).join('')}</select></div></div>`;
+}
 function viewPrep(){
   const pk = picks(), ids = Object.keys(pk), t = targets();
-  let h = `<p class="sub" style="margin-top:0">Pick what you're making this week. The app only splits the protein so every meal hits your goal. You decide the grams of everything else when you log the meal.</p>
+  let h = `${coverFloat()}<p class="sub">Pick what you're making this week. The app only splits the protein so every meal hits your goal. You decide the grams of everything else when you log the meal.</p>
     <div class="card row between"><div><b>Protein per meal</b><div class="tiny">Your goal is ${t.protein} g a day. ${mealProtein()} g × 3 meals = ${mealProtein() * 3} g.</div></div>
       <input style="width:84px;text-align:center" inputmode="numeric" value="${esc(S.mealProtein || '')}" placeholder="${Math.round(t.protein / 3)}" data-c="mprot"></div>`;
   if (ids.length) {
@@ -1387,7 +1417,6 @@ function viewMe(){
     <div class="tile"><span class="d">Avg protein</span><span class="v">${I.L ? Math.round(I.avgP) + 'g' : '—'}</span><span class="d">hit goal ${I.protHit} of ${I.L} days</span></div>
     <div class="tile"><span class="d">Workouts</span><span class="v">${I.wos.length}</span><span class="d">${I.sets} sets${wch != null ? ` · weight ${wch > 0 ? '+' : ''}${wch} lb` : ''}</span></div>
   </div>
-  <div class="card"><h3>What stands out</h3><div class="mt">${I.msgs.map(m => `<div class="insight"><span class="ic ${icon[m.tone][1]}">${icon[m.tone][0]}</span><span>${m.text}</span></div>`).join('')}</div></div>
   <div class="card"><h3>Calories per day</h3><div class="tiny">Gray stubs are days with no food logged. Tap a bar for details.</div>${calChart(I.days, t.cal)}</div>
   ${ws.length >= 2 ? `<div class="card"><h3>Weight</h3><div class="tiny">All entries. Tap the line for details.</div>${weightChart(ws.slice(-60))}</div>` : ''}
   <h2>Daily log</h2>
@@ -1669,6 +1698,7 @@ document.addEventListener('change', e => {
   else if (k === 'mbrow') { mb().rows[+t.dataset.r].unit = t.value; }
   else if (k === 'mbadd') { if (t.value === '__new') { ui.tab = 'meals'; ui.meals = 'ingredients'; window.scrollTo(0, 0); } else if (t.value) mb().rows.push({k:t.value, amt:'', unit:SAUCES.has(t.value) && GPC[t.value] ? 'tbsp' : 'g', meat:isMeat(t.value)}); }
   else if (k === 'nutr') { const key = t.dataset.k, i = +t.dataset.x; S.nutr = S.nutr || {}; const cur = (nu(key) || [0, 0, 0, 0]).slice(); cur[i] = parseFloat(t.value) || 0; S.nutr[key] = cur; save(); return; }
+  else if (k === 'pdays') { S.planDays = +t.value; }
   else if (k === 'mprot') { S.mealProtein = t.value.trim() === '' ? '' : (parseFloat(t.value) || ''); }
   else if (k === 'draft') { ui.draft[t.dataset.f] = t.value; }
   else if (k === 'dIng') { ui.draft.ing[+t.dataset.r][t.dataset.f] = t.value; return; }
