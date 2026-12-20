@@ -259,6 +259,7 @@ nav button.on{color:var(--accent);background:var(--accent-soft)}
 .cv .bar{margin-top:4px}
 .cvm{font-size:12px;font-weight:800;color:var(--accent);margin-top:3px}.cvm.need{color:var(--warm)}
 .cvdays{width:auto;padding:4px 8px;font-size:13px}
+.card.photo img{width:84px;height:84px;object-fit:cover;border-radius:14px;flex:none}
 .note{font-size:13px;color:var(--muted);background:transparent;border:1px dashed var(--line2);border-radius:14px;padding:10px 12px;margin-bottom:12px}
 </style>
 </head>
@@ -732,7 +733,7 @@ function dayData(k){
   const kcal = l.entries.reduce((a, e) => a + (+e.kcal || 0), 0);
   const protein = l.entries.reduce((a, e) => a + (+e.protein || 0), 0), carbs = l.entries.reduce((a, e) => a + (+e.carbs || 0), 0), fat = l.entries.reduce((a, e) => a + (+e.fat || 0), 0);
   const wos = S.history.filter(h => h.date === k);
-  return {k, food:l.entries.length > 0, n:l.entries.length, kcal, protein, carbs, fat, wos, burned:wos.reduce((a, h) => a + h.kcal, 0), logged:l.entries.length > 0 || wos.length > 0};
+  return {k, food:l.entries.length > 0, n:l.entries.length, kcal, protein, carbs, fat, wos, burned:wos.reduce((a, h) => a + (+h.kcal || 0), 0), logged:l.entries.length > 0 || wos.length > 0};
 }
 
 function recipeOptions(sel, emptyLabel = '—'){
@@ -864,7 +865,7 @@ function viewToday(){
       <div class="tiny">${r0(+e.kcal || 0)} kcal · ${r0(+e.protein || 0)}g protein${e.carbs != null ? ` · ${r0(+e.carbs || 0)}g carbs · ${r0(+e.fat || 0)}g fat` : ''}</div></div>
       ${e.items ? `<button class="link tiny" data-a="editEntry" data-id="${e.id}">Edit</button>` : ''}<button class="x" data-a="unlog" data-id="${e.id}" aria-label="Remove">×</button></div>`).join('');
   const wo = dd.wos.length
-    ? dd.wos.map(h => `<div class="row between"><div><b>${esc(h.dayName)} day</b><div class="tiny">${h.sets} sets · ${fmtN(h.vol)} lb lifted</div></div></div>`).join('<div style="height:8px"></div>')
+    ? dd.wos.map(h => `<div class="row between"><div><b>${esc(h.dayName)}${hKind(h) === 'lift' ? ' day' : ''}</b><div class="tiny">${histLine(h)}</div></div></div>`).join('<div style="height:8px"></div>')
     : (isToday && S.active)
       ? `<div class="row between"><div><b>${esc(S.active.dayName)} day in progress</b><div class="tiny">${sessStats(S.active).sets} sets logged</div></div><button class="small" data-a="go" data-tab="workout" data-w="session">Resume</button></div>`
       : `<div class="row between"><span class="sub">No workout logged${isToday ? ' yet' : ''}.</span>${isToday ? `<button class="small soft" data-a="go" data-tab="workout">Log one</button>` : ''}</div>`;
@@ -883,13 +884,17 @@ function viewToday(){
         <div><span class="tiny">Fat</span><div><b>${r0(dd.fat)}g</b> <span class="sub">/ ${t.fat}g</span></div>${bar(dd.fat, t.fat)}</div>
       </div>
     </div>
-    <div class="tiny" style="margin-top:10px">${fmtN(dd.kcal)} of ${fmtN(t.cal)} kcal eaten</div>
+    <div class="tiny" style="margin-top:10px">${fmtN(dd.kcal)} of ${fmtN(t.cal)} kcal eaten${dd.burned ? ` · burned ~${fmtN(dd.burned)} in workouts` : ''}</div>
   </div>
   <h2>Log a meal</h2>
   ${viewBuilder()}
   <h2>Ate out or something quick</h2>
+  ${photoPanel()}
   <div class="card">
-    <input id="xName" placeholder="e.g. Chipotle chicken bowl">
+    <div class="row" style="gap:8px"><input id="photoNote" placeholder="What is it? (optional, helps the photo estimate)" value="${esc(ui.photoNote || '')}" data-i="photoNote"><button class="small" data-a="photoPick">Photo</button></div>
+    <input type="file" id="photoIn" accept="image/*" class="hidden">
+    <p class="tiny">Snap your plate and the app estimates the macros${syncOn() ? '' : ' (needs Google Sheets sync and a Gemini key, see Me)'}. Or type the numbers below.</p>
+    <input id="xName" class="mt" placeholder="e.g. Chipotle chicken bowl">
     <div class="grid2 mt" style="grid-template-columns:repeat(4,1fr);gap:6px">
       <input id="xKcal" inputmode="numeric" placeholder="kcal"><input id="xProt" inputmode="numeric" placeholder="P (g)"><input id="xCarb" inputmode="numeric" placeholder="C (g)"><input id="xFat" inputmode="numeric" placeholder="F (g)">
     </div>
@@ -1200,7 +1205,14 @@ function syncCard(){
   <div class="card">
     <div class="row between"><b>${syncOn() ? 'Connected' : 'Sync your phone and computer'}</b><span class="tiny" id="syncStatus">${syncStatusHTML()}</span></div>
     <p class="tiny">Log sets on your phone at the gym and see them on your computer. Everything is also written to readable Workouts, Meals, Daily totals and Weight tabs in a Google Sheet, which you can download as Excel (File → Download → Microsoft Excel).</p>
-    ${syncOn() ? `<div class="row wrap mt"><button class="ghost small" data-a="syncNow">Sync now</button><button class="danger small" data-a="syncOff">Disconnect</button></div>` : `
+    ${syncOn() ? `<div class="row wrap mt"><button class="ghost small" data-a="syncNow">Sync now</button><button class="ghost small" data-a="copyScript">Copy the latest script</button><button class="danger small" data-a="syncOff">Disconnect</button></div>
+    <details class="mt"><summary style="font-weight:700;cursor:pointer">Turn on photo macros</summary>
+      <ol class="steps-ol">
+        <li>Get a free Gemini API key at <b>aistudio.google.com/apikey</b> (sign in with Google, then <b>Create API key</b>).</li>
+        <li>In your Sheet, open <b>Extensions → Apps Script</b>. Copy the latest script with the button above and paste it over the old one.</li>
+        <li>Put your old key back in <b>SECRET</b>, and paste the Gemini key into <b>GEMINI_KEY</b>. Click <b>Save</b>.</li>
+        <li>Click <b>Deploy → Manage deployments</b>, the <b>pencil</b>, set <b>Version</b> to <b>New version</b>, then <b>Deploy</b>. Approve the new permission (it lets the script talk to Gemini). Your URL stays the same.</li>
+      </ol></details>` : `
     <details class="mt"><summary style="font-weight:700;cursor:pointer">One-time setup (about 5 minutes)</summary>
       <ol class="steps-ol">
         <li>On your computer, create a new Google Sheet at <b>sheets.new</b> and name it something like "Prep & Lift".</li>
@@ -1218,17 +1230,149 @@ function syncCard(){
   </div>`;
 }
 
-const SYNC_SCRIPT = "/**\n * Prep & Lift \u2192 Google Sheets sync\n * 1. Change SECRET below to your own password (letters and numbers, no spaces).\n * 2. Deploy \u2192 New deployment \u2192 type \"Web app\" \u2192 Execute as \"Me\" \u2192 Who has access \"Anyone\" \u2192 Deploy.\n * 3. Copy the Web app URL and paste it, with the same SECRET, into the app (Me \u2192 Google Sheets sync).\n */\nconst SECRET = 'CHANGE-ME';\n\nfunction doGet(e) {\n  if (!e || !e.parameter || e.parameter.key !== SECRET) return json_({error: 'Wrong key'});\n  return json_({state: readState_()});\n}\n\nfunction doPost(e) {\n  let body;\n  try { body = JSON.parse(e.postData.contents); } catch (err) { return json_({error: 'Bad data'}); }\n  if (body.key !== SECRET) return json_({error: 'Wrong key'});\n  const lock = LockService.getScriptLock();\n  lock.waitLock(20000);\n  try {\n    const cur = readState_();\n    if (cur && body.force !== true && (cur.updatedAt || 0) > (body.state.updatedAt || 0)) return json_({stale: true, state: cur});\n    writeTables_(body.state);\n    writeState_(body.state);\n    return json_({ok: true, savedAt: Date.now()});\n  } finally {\n    lock.releaseLock();\n  }\n}\n\nfunction json_(o) {\n  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);\n}\nfunction sheet_(name) {\n  const ss = SpreadsheetApp.getActiveSpreadsheet();\n  return ss.getSheetByName(name) || ss.insertSheet(name);\n}\n\n// The app's full data is stored as text in a hidden \"_data\" sheet (split into pieces, each starting with \"~\").\nfunction readState_() {\n  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('_data');\n  if (!sh || sh.getLastRow() < 1) return null;\n  const txt = sh.getRange(1, 1, sh.getLastRow(), 1).getValues().map(r => String(r[0]).slice(1)).join('');\n  return txt ? JSON.parse(txt) : null;\n}\nfunction writeState_(st) {\n  const sh = sheet_('_data');\n  sh.clear();\n  const s = JSON.stringify(st), rows = [];\n  for (let i = 0; i < s.length; i += 40000) rows.push(['~' + s.slice(i, i + 40000)]);\n  sh.getRange(1, 1, rows.length, 1).setValues(rows);\n  if (!sh.isSheetHidden() && SpreadsheetApp.getActiveSpreadsheet().getSheets().length > 1) sh.hideSheet();\n}\n\n// Readable tabs you can look at, chart, or download as Excel.\nfunction writeTables_(st) {\n  const put = (name, header, data) => {\n    const sh = sheet_(name);\n    sh.clear();\n    const all = [header].concat(data);\n    sh.getRange(1, 1, all.length, header.length).setValues(all);\n    sh.getRange(1, 1, 1, header.length).setFontWeight('bold');\n    sh.setFrozenRows(1);\n  };\n  const num = v => { const n = parseFloat(v); return isNaN(n) ? (v == null ? '' : String(v)) : n; };\n  const w = [];\n  (st.history || []).forEach(h => (h.ex || []).forEach(e => (e.sets || []).forEach((s, i) => w.push([h.date, h.dayName, e.name, i + 1, num(s.w), num(s.r)]))));\n  put('Workouts', ['Date', 'Workout', 'Exercise', 'Set', 'Weight (lb)', 'Reps / sec / min'], w);\n  const slots = {b: 'Breakfast', l: 'Lunch', d: 'Dinner', s: 'Snack'}, m = [], d = [];\n  Object.keys(st.logs || {}).sort().reverse().forEach(day => {\n    const t = [0, 0, 0, 0];\n    (st.logs[day].entries || []).forEach(x => {\n      const v = [+x.kcal || 0, +x.protein || 0, +x.carbs || 0, +x.fat || 0];\n      v.forEach((n, i) => t[i] += n);\n      m.push([day, slots[x.slot] || '', x.name || ''].concat(v.map(n => Math.round(n))));\n    });\n    d.push([day].concat(t.map(n => Math.round(n))));\n  });\n  put('Meals', ['Date', 'Meal', 'What', 'Calories', 'Protein (g)', 'Carbs (g)', 'Fat (g)'], m);\n  put('Daily totals', ['Date', 'Calories', 'Protein (g)', 'Carbs (g)', 'Fat (g)'], d);\n  put('Weight', ['Date', 'Weight (lb)'], (st.weights || []).slice().sort((a, b) => a.date < b.date ? 1 : -1).map(x => [x.date, x.lb]));\n}\n";
+const SYNC_SCRIPT = "/**\n * Prep & Lift \u2192 Google Sheets sync + photo macros (version 2)\n * 1. Change SECRET below to your own password (letters and numbers, no spaces).\n * 2. Deploy \u2192 New deployment \u2192 type \"Web app\" \u2192 Execute as \"Me\" \u2192 Who has access \"Anyone\" \u2192 Deploy.\n * 3. Copy the Web app URL and paste it, with the same SECRET, into the app (Me \u2192 Google Sheets sync).\n * Photo macros: paste a free Gemini API key from aistudio.google.com/apikey into GEMINI_KEY below.\n * After editing, redeploy: Deploy \u2192 Manage deployments \u2192 pencil \u2192 Version: New version \u2192 Deploy.\n */\nconst SECRET = 'CHANGE-ME';\nconst GEMINI_KEY = 'PASTE-GEMINI-KEY-HERE';\n\nfunction doGet(e) {\n  if (!e || !e.parameter || e.parameter.key !== SECRET) return json_({error: 'Wrong key'});\n  return json_({state: readState_()});\n}\n\nfunction doPost(e) {\n  let body;\n  try { body = JSON.parse(e.postData.contents); } catch (err) { return json_({error: 'Bad data'}); }\n  if (body.key !== SECRET) return json_({error: 'Wrong key'});\n  if (body.action === 'photo') return json_(analyzePhoto_(body.image, body.note || ''));\n  const lock = LockService.getScriptLock();\n  lock.waitLock(20000);\n  try {\n    const cur = readState_();\n    if (cur && body.force !== true && (cur.updatedAt || 0) > (body.state.updatedAt || 0)) return json_({stale: true, state: cur});\n    writeTables_(body.state);\n    writeState_(body.state);\n    return json_({ok: true, savedAt: Date.now()});\n  } finally {\n    lock.releaseLock();\n  }\n}\n\nfunction json_(o) {\n  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);\n}\nfunction sheet_(name) {\n  const ss = SpreadsheetApp.getActiveSpreadsheet();\n  return ss.getSheetByName(name) || ss.insertSheet(name);\n}\n\n// The app's full data is stored as text in a hidden \"_data\" sheet (split into pieces, each starting with \"~\").\nfunction readState_() {\n  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('_data');\n  if (!sh || sh.getLastRow() < 1) return null;\n  const txt = sh.getRange(1, 1, sh.getLastRow(), 1).getValues().map(r => String(r[0]).slice(1)).join('');\n  return txt ? JSON.parse(txt) : null;\n}\nfunction writeState_(st) {\n  const sh = sheet_('_data');\n  sh.clear();\n  const s = JSON.stringify(st), rows = [];\n  for (let i = 0; i < s.length; i += 40000) rows.push(['~' + s.slice(i, i + 40000)]);\n  sh.getRange(1, 1, rows.length, 1).setValues(rows);\n  if (!sh.isSheetHidden() && SpreadsheetApp.getActiveSpreadsheet().getSheets().length > 1) sh.hideSheet();\n}\n\n// Readable tabs you can look at, chart, or download as Excel.\nfunction writeTables_(st) {\n  const put = (name, header, data) => {\n    const sh = sheet_(name);\n    sh.clear();\n    const all = [header].concat(data);\n    sh.getRange(1, 1, all.length, header.length).setValues(all);\n    sh.getRange(1, 1, 1, header.length).setFontWeight('bold');\n    sh.setFrozenRows(1);\n  };\n  const num = v => { const n = parseFloat(v); return isNaN(n) ? (v == null ? '' : String(v)) : n; };\n  const w = [];\n  (st.history || []).forEach(h => (h.ex || []).forEach(e => (e.sets || []).forEach((s, i) => w.push([h.date, h.dayName, e.name, i + 1, num(s.w), num(s.r)]))));\n  put('Workouts', ['Date', 'Workout', 'Exercise', 'Set', 'Weight (lb)', 'Reps / sec / min'], w);\n  const slots = {b: 'Breakfast', l: 'Lunch', d: 'Dinner', s: 'Snack'}, m = [], d = [];\n  Object.keys(st.logs || {}).sort().reverse().forEach(day => {\n    const t = [0, 0, 0, 0];\n    (st.logs[day].entries || []).forEach(x => {\n      const v = [+x.kcal || 0, +x.protein || 0, +x.carbs || 0, +x.fat || 0];\n      v.forEach((n, i) => t[i] += n);\n      m.push([day, slots[x.slot] || '', x.name || ''].concat(v.map(n => Math.round(n))));\n    });\n    d.push([day].concat(t.map(n => Math.round(n))));\n  });\n  put('Meals', ['Date', 'Meal', 'What', 'Calories', 'Protein (g)', 'Carbs (g)', 'Fat (g)'], m);\n  put('Daily totals', ['Date', 'Calories', 'Protein (g)', 'Carbs (g)', 'Fat (g)'], d);\n  const acts = (st.history || []).filter(h => h.kind === 'class' || h.kind === 'cardio' || h.mins || h.kcal)\n    .map(h => [h.date, h.kind === 'class' ? 'Class' : h.kind === 'cardio' ? 'Cardio' : 'Lifting', h.dayName || '', num(h.mins), Math.round(+h.kcal || 0), num(h.dist), num(h.hr)]);\n  put('Activities', ['Date', 'Type', 'What', 'Minutes', 'Calories', 'Distance (mi)', 'Avg heart rate'], acts);\n  put('Weight', ['Date', 'Weight (lb)'], (st.weights || []).slice().sort((a, b) => a.date < b.date ? 1 : -1).map(x => [x.date, x.lb]));\n}\n\n\n// ---------- Photo \u2192 macros with Google Gemini ----------\nfunction analyzePhoto_(image, note) {\n  if (!GEMINI_KEY || GEMINI_KEY.indexOf('PASTE') === 0) return {error: 'Add your Gemini API key to the script first'};\n  if (!image) return {error: 'No photo received'};\n  const prompt = 'You estimate nutrition from meal photos. Identify each food in the photo, estimate its portion in grams, ' +\n    'and its calories, protein, carbs and fat. Include cooking oils, dressings and sauces you can reasonably infer. ' +\n    (note ? 'The person says: \"' + note.replace(/\"/g, \"'\") + '\". Use that. ' : '') +\n    'Reply with JSON only, in this shape: {\"name\": \"short meal name\", \"items\": [{\"name\": \"food\", \"grams\": 0, \"kcal\": 0, \"protein\": 0, \"carbs\": 0, \"fat\": 0}], ' +\n    '\"confidence\": \"low\" or \"medium\" or \"high\", \"notes\": \"one short sentence about what could make this estimate off\"}. Use single numbers, not ranges.';\n  const payload = {contents: [{parts: [{inline_data: {mime_type: 'image/jpeg', data: image}}, {text: prompt}]}],\n                   generationConfig: {responseMimeType: 'application/json', temperature: 0.2}};\n  for (let attempt = 0; attempt < 2; attempt++) {\n    const model = pickModel_(attempt > 0);\n    const res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', {\n      method: 'post', contentType: 'application/json', headers: {'x-goog-api-key': GEMINI_KEY},\n      payload: JSON.stringify(payload), muteHttpExceptions: true});\n    const code = res.getResponseCode(), out = JSON.parse(res.getContentText() || '{}');\n    if (code === 404 && attempt === 0) continue;   // model name changed: pick again\n    if (code === 429) return {error: 'Gemini daily free limit reached. Try again later.'};\n    if (code !== 200) return {error: 'Gemini error ' + code + ': ' + ((out.error && out.error.message) || 'unknown')};\n    const text = ((((out.candidates || [])[0] || {}).content || {}).parts || []).map(p => p.text || '').join('');\n    try { return {ok: true, meal: JSON.parse(text.replace(/^```(json)?|```$/g, '').trim()), model: model}; }\n    catch (e) { return {error: 'Could not read the estimate. Try another photo.'}; }\n  }\n  return {error: 'No Gemini model available'};\n}\n\n// Finds a current \"Flash\" model so the script keeps working when Google renames models.\nfunction pickModel_(refresh) {\n  const props = PropertiesService.getScriptProperties();\n  if (!refresh && props.getProperty('MODEL')) return props.getProperty('MODEL');\n  let pick = 'gemini-flash-latest';\n  try {\n    const res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', {headers: {'x-goog-api-key': GEMINI_KEY}, muteHttpExceptions: true});\n    const models = (JSON.parse(res.getContentText()).models || [])\n      .filter(m => (m.supportedGenerationMethods || []).indexOf('generateContent') >= 0)\n      .map(m => m.name.replace('models/', ''))\n      .filter(n => /flash/.test(n) && !/lite|image|tts|live|audio|embed|exp|preview/.test(n));\n    if (models.indexOf('gemini-flash-latest') >= 0) pick = 'gemini-flash-latest';\n    else if (models.length) {\n      const ver = n => parseFloat((n.match(/gemini-(\\d+(\\.\\d+)?)/) || [0, 0])[1]);\n      models.sort((a, b) => ver(b) - ver(a) || a.length - b.length);\n      pick = models[0];\n    }\n  } catch (e) {}\n  props.setProperty('MODEL', pick);\n  return pick;\n}\n";
+
+/* ============ classes, cardio and calories ============ */
+// MET values from the 2024 Adult Compendium of Physical Activities (machines are general estimates)
+const ACTS = {
+  corepower:{n:'CorePower Yoga', kind:'class', met:4.0}, pilates:{n:'Mat Pilates', kind:'class', met:2.8}, hotyoga:{n:'Hot Yoga', kind:'class', met:3.0},
+  treadmill:{n:'Treadmill', kind:'cardio', met:6.0}, bike:{n:'Bike', kind:'cardio', met:7.0}, elliptical:{n:'Elliptical', kind:'cardio', met:5.0},
+  stairs:{n:'Stair climber', kind:'cardio', met:9.0}, rower:{n:'Rower', kind:'cardio', met:7.0},
+};
+const LIFT_MET = 3.5;
+const actInfo = id => ACTS[id] || (S.customActs || []).find(a => a.id === id) || {n:id, kind:'class', met:3.5};
+const kcalEst = (met, mins) => Math.round(met * S.profile.weight * 0.4536 * (mins || 0) / 60);
+const hKind = h => h.kind || 'lift';
+function actOptions(sel){
+  const custom = (S.customActs || []);
+  const grp = (lbl, ids) => `<optgroup label="${lbl}">${ids.map(id => `<option value="${esc(id)}" ${id === sel ? 'selected' : ''}>${esc(actInfo(id).n)}</option>`).join('')}</optgroup>`;
+  return grp('Classes', ['corepower', 'pilates', 'hotyoga', ...custom.filter(a => a.kind === 'class').map(a => a.id)]) +
+    grp('Cardio machines', ['treadmill', 'bike', 'elliptical', 'stairs', 'rower', ...custom.filter(a => a.kind === 'cardio').map(a => a.id)]) +
+    `<option value="__new">+ Add another class type…</option>`;
+}
+function histLine(x){
+  const k = hKind(x), bits = [];
+  if (k === 'lift') { bits.push(`${x.sets} sets`, `${fmtN(x.vol)} lb lifted`); }
+  if (x.mins) bits.push(`${x.mins} min`);
+  if (x.dist) bits.push(`${x.dist} mi`);
+  if (x.hr) bits.push(`avg HR ${x.hr}`);
+  if (x.kcal) bits.push(`${x.kcalSrc === 'entered' ? '' : '~'}${fmtN(x.kcal)} kcal`);
+  return bits.join(' · ');
+}
+function personalBests(){
+  const best = {};
+  S.history.forEach(h => (h.ex || []).forEach(e => { if (e.type && e.type !== 'reps') return; (e.sets || []).forEach(st => { const w = parseFloat(st.w); if (!w) return; const b = best[e.name]; if (!b || w > b.w || (w === b.w && (parseFloat(st.r) || 0) > b.r)) best[e.name] = {w, r:parseFloat(st.r) || 0, date:h.date}; }); }));
+  return Object.entries(best).sort((a, b) => b[1].date.localeCompare(a[1].date)).slice(0, 10);
+}
+function activityCard(){
+  const a = ui.act || (ui.act = {id:'corepower', mins:'', kcal:'', dist:'', hr:'', date:dateKey()});
+  const info = actInfo(a.id), est = kcalEst(info.met, parseFloat(a.mins));
+  return `<div class="card"><h3>Log a class or cardio</h3><p class="tiny">Took a class instead of lifting, or hopped on a machine? Log it here.</p>
+    <select class="mt" data-c="act" data-f="id">${actOptions(a.id)}</select>
+    <div class="grid2 mt"><div><label class="f">Minutes</label><input inputmode="numeric" value="${esc(a.mins)}" data-i="act" data-f="mins" placeholder="e.g. 60"></div>
+      <div><label class="f">Calories (optional)</label><input inputmode="numeric" value="${esc(a.kcal)}" data-i="act" data-f="kcal" placeholder="${est ? '~' + est + ' est.' : 'from watch'}"></div></div>
+    ${info.kind === 'cardio' ? `<div class="grid2 mt"><div><label class="f">Distance (mi, optional)</label><input inputmode="decimal" value="${esc(a.dist)}" data-i="act" data-f="dist"></div><div><label class="f">Avg heart rate (optional)</label><input inputmode="numeric" value="${esc(a.hr)}" data-i="act" data-f="hr"></div></div>` : ''}
+    <div class="mt"><label class="f">Date</label><input type="date" value="${esc(a.date)}" max="${dateKey()}" data-i="act" data-f="date"></div>
+    <button class="block mt" data-a="logAct">Log ${esc(info.n)}</button>
+    <p class="tiny">Leave calories blank and the app estimates them from the minutes and your weight. If your watch or the Technogym machine shows calories, enter those instead, since they'll be closer.</p></div>`;
+}
+
+/* ============ edit a past workout ============ */
+function viewHistEdit(){
+  const d = ui.hd, k = hKind(d);
+  let h = `<div class="row between"><button class="ghost small" data-a="hdCancel">‹ Cancel</button><button class="small" data-a="hdSave">Save changes</button></div>
+    <h1 style="margin-top:10px">Edit workout</h1>
+    <div class="card"><div class="grid2"><div><label class="f">Date</label><input type="date" value="${esc(d.date)}" max="${dateKey()}" data-i="hd" data-f="date"></div>
+      <div><label class="f">Name</label><input value="${esc(d.dayName)}" data-i="hd" data-f="dayName"></div></div>
+      <div class="grid2 mt"><div><label class="f">Minutes</label><input inputmode="numeric" value="${esc(d.mins || '')}" data-i="hd" data-f="mins"></div>
+      <div><label class="f">Calories</label><input inputmode="numeric" value="${esc(d.kcalIn || '')}" placeholder="${d.kcal && d.kcalSrc !== 'entered' ? '~' + d.kcal + ' est.' : 'optional'}" data-i="hd" data-f="kcal"></div></div>
+      ${k === 'cardio' ? `<div class="grid2 mt"><div><label class="f">Distance (mi)</label><input inputmode="decimal" value="${esc(d.dist || '')}" data-i="hd" data-f="dist"></div><div><label class="f">Avg heart rate</label><input inputmode="numeric" value="${esc(d.hr || '')}" data-i="hd" data-f="hr"></div></div>` : ''}
+      <p class="tiny">Leave calories blank to use the estimate.</p></div>`;
+  if (k === 'lift') {
+    d.ex.forEach((e, i) => {
+      h += `<div class="card"><div class="row between"><input value="${esc(e.name)}" data-i="hdx" data-e="${i}" style="font-weight:700"><button class="x" data-a="hdRmEx" data-e="${i}" aria-label="Remove exercise">×</button></div>
+        <div class="sethead" style="grid-template-columns:30px 1fr 1fr 40px"><span style="text-align:center">Set</span><span style="text-align:center">${e.type === 'cardio' ? 'Notes' : 'lb'}</span><span style="text-align:center">${e.type === 'time' ? 'sec' : e.type === 'cardio' ? 'min' : 'reps'}</span><span></span></div>`;
+      e.sets.forEach((st, j) => {
+        h += `<div class="setrow" style="grid-template-columns:30px 1fr 1fr 40px"><span class="n">${j + 1}</span><input inputmode="decimal" value="${esc(st.w)}" data-i="hds" data-e="${i}" data-s="${j}" data-f="w"><input inputmode="decimal" value="${esc(st.r)}" data-i="hds" data-e="${i}" data-s="${j}" data-f="r"><button class="x" data-a="hdRmSet" data-e="${i}" data-s="${j}" aria-label="Remove set">×</button></div>`;
+      });
+      h += `<button class="ghost small" data-a="hdAddSet" data-e="${i}">+ Set</button></div>`;
+    });
+    h += `<div class="card row"><input id="hdNewEx" placeholder="Add an exercise, e.g. Leg press"><button class="small" data-a="hdAddEx">Add</button></div>`;
+  }
+  h += `<button class="block" data-a="hdSave">Save changes</button><button class="danger block mt" data-a="delHist" data-id="${d.id}">Delete this workout</button>`;
+  return h;
+}
+function finalizeHist(h){
+  const k = hKind(h), mins = parseFloat(h.mins) || 0;
+  if (k === 'lift') {
+    h.ex = h.ex.map(e => ({...e, sets:e.sets.filter(st => st.w !== '' || st.r !== '').map(st => ({...st, done:true}))})).filter(e => e.sets.length);
+    let sets = 0, vol = 0; h.ex.forEach(e => e.sets.forEach(st => { if (e.type !== 'cardio') sets++; if (!e.type || e.type === 'reps') vol += (parseFloat(st.w) || 0) * (parseFloat(st.r) || 0); }));
+    h.sets = sets; h.vol = Math.round(vol);
+  }
+  h.mins = mins || '';
+  const entered = parseFloat(h.kcalIn);
+  if (!isNaN(entered) && h.kcalIn !== '') { h.kcal = Math.round(entered); h.kcalSrc = 'entered'; }
+  else { const met = k === 'lift' ? LIFT_MET : actInfo(h.act).met; h.kcal = kcalEst(met, mins || (k === 'lift' ? h.sets * 2.5 : 0)); h.kcalSrc = 'est'; }
+  delete h.kcalIn;
+  return h;
+}
+function sortHistory(){ S.history.sort((a, b) => b.date.localeCompare(a.date) || (b.start || 0) - (a.start || 0)); }
+
+/* ============ photo → macros (Gemini through your Apps Script) ============ */
+async function processPhoto(file){
+  if (!syncOn()) { toast('Connect Google Sheets sync first (Me tab)'); return; }
+  try {
+    const url = URL.createObjectURL(file), img = new Image();
+    await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = url; });
+    const scale = Math.min(1, 1024 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+    c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+    const data = c.toDataURL('image/jpeg', 0.8);
+    ui.photo = {img:data, loading:true, slot:defaultSlot()}; render();
+    const r = await fetch(syncCfg().url, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify({key:syncCfg().key, action:'photo', image:data.split(',')[1], note:($('#photoNote') && $('#photoNote').value) || ui.photoNote || ''})});
+    const j = await r.json();
+    if (j.error) { ui.photo = {...ui.photo, loading:false, error:j.error === 'Bad data' ? 'Your sync script needs the update that adds photos (Me → Google Sheets sync).' : j.error}; }
+    else {
+      const m = j.meal || {};
+      ui.photo = {...ui.photo, loading:false, name:m.name || 'Meal out', confidence:m.confidence || '', notes:m.notes || '',
+        items:(m.items || []).map(x => ({name:x.name, g0:+x.grams || 0, g:String(Math.round(+x.grams || 0)), kcal:+x.kcal || 0, protein:+x.protein || 0, carbs:+x.carbs || 0, fat:+x.fat || 0}))};
+    }
+  } catch (e) { ui.photo = {...(ui.photo || {}), loading:false, error:'Couldn\'t reach your Google Sheet script. Check your connection.'}; }
+  render();
+}
+function photoItemMacros(x){ const f = x.g0 ? (parseFloat(x.g) || 0) / x.g0 : 1; return [x.kcal * f, x.protein * f, x.carbs * f, x.fat * f]; }
+function photoTotals(){ const t = [0, 0, 0, 0]; (ui.photo.items || []).forEach(x => photoItemMacros(x).forEach((v, i) => t[i] += v)); return t; }
+function photoTotalsHTML(){ const t = photoTotals(); return `<div class="mbtot"><div><b>${r0(t[0])}</b><span>kcal</span></div><div><b>${r0(t[1])}g</b><span>protein</span></div><div><b>${r0(t[2])}g</b><span>carbs</span></div><div><b>${r0(t[3])}g</b><span>fat</span></div></div>`; }
+function photoPanel(){
+  const p = ui.photo;
+  if (!p) return '';
+  let h = `<div class="card photo"><div class="row" style="align-items:flex-start;gap:12px"><img src="${p.img}" alt="Your meal photo"><div class="grow">`;
+  if (p.loading) return h + `<b>Estimating your meal…</b><p class="tiny">This takes a few seconds.</p></div></div></div>`;
+  if (p.error) return h + `<b>Couldn't estimate this one</b><p class="tiny" style="color:var(--danger)">${esc(p.error)}</p><button class="ghost small" data-a="photoClose">Close</button></div></div></div>`;
+  h += `<input value="${esc(p.name)}" data-i="phname" style="font-weight:700">
+    <div class="tiny" style="margin-top:4px">${p.confidence ? `<span class="pill ${p.confidence === 'high' ? '' : 'warm'}">${esc(p.confidence)} confidence</span> ` : ''}${esc(p.notes || '')}</div></div></div>
+    <div class="mt">${(p.items || []).map((x, i) => `<div class="mbrow"><div class="grow"><div class="mbn">${esc(x.name)}</div><div class="tiny" id="ph-${i}">${macroLine(photoItemMacros(x))}</div></div>
+      <input class="mbamt" inputmode="decimal" value="${esc(x.g)}" data-i="ph" data-r="${i}"><span class="tiny" style="width:14px">g</span><button class="x" data-a="photoRm" data-r="${i}" aria-label="Remove">×</button></div>`).join('')}</div>
+    <div id="phTot">${photoTotalsHTML()}</div>
+    <p class="tiny">This is an AI estimate from the photo. Adjust the grams if a portion looks off, and remove anything you didn't eat.</p>
+    <div class="grid2 mt"><select data-c="phslot">${SLOTS.map(([s, l]) => `<option value="${s}" ${s === p.slot ? 'selected' : ''}>${l}</option>`).join('')}</select><button data-a="photoLog">Log it</button></div>
+    <button class="link tiny mt" data-a="photoClose">Discard</button></div>`;
+  return h;
+}
 
 function viewWorkout(){
   if (ui.wview === 'session' && S.active) return viewSession();
   if (ui.wview === 'edit' && day(ui.editDay)) return viewEdit();
+  if (ui.wview === 'hist' && ui.hd) return viewHistEdit();
   ui.wview = 'home';
   const now = new Date(), monday = new Date(now); monday.setHours(0,0,0,0); monday.setDate(monday.getDate() - ((now.getDay() + 6) % 7));
-  const week = S.history.filter(h => h.start >= monday.getTime());
+  const week = S.history.filter(h => keyToDate(h.date).getTime() >= monday.getTime());
   const wk = weekdayKey();
   let h = `<div class="eyebrow">Your split</div><h1>Workouts</h1>
-   <div class="tiles mt" style="grid-template-columns:repeat(3,1fr)"><div class="tile"><span class="d">This week</span><span class="v">${week.length}</span><span class="d">workouts</span></div><div class="tile"><span class="d">Sets</span><span class="v">${week.reduce((a, x) => a + x.sets, 0)}</span><span class="d">this week</span></div><div class="tile"><span class="d">Lifted</span><span class="v">${fmtN(week.reduce((a, x) => a + (x.vol || 0), 0))}</span><span class="d">lb this week</span></div></div>`;
+   <div class="tiles mt"><div class="tile"><span class="d">Workouts</span><span class="v">${week.length}</span><span class="d">this week</span></div>
+     <div class="tile"><span class="d">Active minutes</span><span class="v">${fmtN(week.reduce((a, x) => a + (+x.mins || 0), 0))}</span><span class="d">this week</span></div>
+     <div class="tile"><span class="d">Calories burned</span><span class="v">${fmtN(week.reduce((a, x) => a + (+x.kcal || 0), 0))}</span><span class="d">this week</span></div>
+     <div class="tile"><span class="d">Lifted</span><span class="v">${fmtN(week.reduce((a, x) => a + (x.vol || 0), 0))}</span><span class="d">lb this week</span></div></div>`;
   if (S.active) h += `<div class="card hero row between"><div><b>${esc(S.active.dayName)} day in progress</b><div class="tiny">${sessStats(S.active).sets} sets logged</div></div><button style="background:#fff;color:var(--accent)" data-a="resume">Resume</button></div>`;
   h += `<h2>Tap a day to start</h2>`;
   S.days.forEach(d => {
@@ -1240,14 +1384,18 @@ function viewWorkout(){
       <button class="link tiny" style="margin-top:6px" data-a="editDay" data-d="${esc(d.id)}">Edit or add exercises</button></div><span class="chev">›</span></div>`;
   });
   h += `<button class="ghost block" data-a="newDay">+ New workout day</button>`;
+  h += `<h2>Class or cardio instead</h2>` + activityCard();
+  const pbs = personalBests();
+  if (pbs.length) h += `<h2>Personal bests</h2><div class="card" style="padding:4px 16px">${pbs.map(([n, b]) => `<div class="row between" style="padding:9px 0;border-top:1px solid var(--line)"><span style="font-weight:600">${esc(n)}</span><span><b>${b.w} lb</b> <span class="tiny">× ${b.r} · ${niceDate(b.date)}</span></span></div>`).join('')}</div>`;
   h += `<h2>History</h2>`;
   if (!S.history.length) h += `<p class="sub">Finished workouts show up here.</p>`;
   S.history.slice(0, 30).forEach(x => {
     const open = ui.histOpen[x.id];
-    h += `<div class="card hist" data-a="toggleHist" data-id="${x.id}"><div class="row between"><div><b>${esc(x.dayName)}</b> <span class="sub">· ${niceDate(x.date)}</span><div class="tiny">${x.sets} sets · ${fmtN(x.vol)} lb lifted</div></div><span class="chev">${open ? '−' : '+'}</span></div>`;
+    const k = hKind(x), tag = k === 'class' ? '<span class="pill blue">Class</span>' : k === 'cardio' ? '<span class="pill warm">Cardio</span>' : '';
+    h += `<div class="card hist" data-a="toggleHist" data-id="${x.id}"><div class="row between"><div><b>${esc(x.dayName)}</b> ${tag} <span class="sub">· ${niceDate(x.date)}</span><div class="tiny">${histLine(x)}</div></div><span class="chev">${open ? '−' : '+'}</span></div>`;
     if (open) {
-      h += `<table>` + x.ex.map(e => `<tr><td>${esc(e.name)}</td><td class="num" style="text-align:right">${esc(setsText(e, e.sets))}</td></tr>`).join('') + `</table>
-        <div class="row mt" style="justify-content:flex-end"><button class="danger small" data-a="delHist" data-id="${x.id}">Delete</button></div>`;
+      if (k === 'lift' && x.ex.length) h += `<table>` + x.ex.map(e => `<tr><td>${esc(e.name)}</td><td class="num" style="text-align:right">${esc(setsText(e, e.sets))}</td></tr>`).join('') + `</table>`;
+      h += `<div class="row mt" style="justify-content:flex-end"><button class="ghost small" data-a="hdEdit" data-id="${x.id}">Edit</button><button class="danger small" data-a="delHist" data-id="${x.id}">Delete</button></div>`;
     }
     h += `</div>`;
   });
@@ -1285,6 +1433,9 @@ function viewSession(){
         <div class="grid2 mt"><button class="ghost" data-a="addExCancel">Cancel</button><button data-a="sessAddEx">Add</button></div></div>`
     : `<button class="ghost block" data-a="addExOpen">+ Add an exercise</button>`;
   h += `<p class="tiny">Enter the weight and reps, then tap ✓ to log the set. Tapping ✓ on an empty set copies last time's numbers. Everything saves as you go${syncOn() ? ' and syncs to your Google Sheet' : ''}.</p>
+    <div class="card"><div class="grid2"><div><label class="f">How long? (min, optional)</label><input inputmode="numeric" value="${esc(s.mins || '')}" data-i="sessmeta" data-f="mins" placeholder="e.g. 50"></div>
+      <div><label class="f">Calories (optional)</label><input inputmode="numeric" value="${esc(s.kcalIn || '')}" data-i="sessmeta" data-f="kcalIn" placeholder="from watch"></div></div>
+      <p class="tiny">Leave calories blank for an estimate based on your minutes (or sets) and weight.</p></div>
     <button class="block" data-a="finish">Save workout</button>
     <button class="danger block mt" data-a="discard">Discard workout</button>`;
   return h;
@@ -1489,6 +1640,29 @@ const A = {
   go(t){ ui.tab = t.dataset.tab; if (t.dataset.w) ui.wview = t.dataset.w; if (t.dataset.m) { ui.meals = t.dataset.m; ui.draft = null; } window.scrollTo(0, 0); },
   dateShift(t){ const k = shiftKey(ui.date, +t.dataset.n); if (k > dateKey()) return false; ui.date = k; },
   dateToday(){ ui.date = dateKey(); },
+  logAct(){
+    const a = ui.act, info = actInfo(a.id), mins = parseFloat(a.mins);
+    if (!mins) return toast('Enter how many minutes'), false;
+    S.history.push(finalizeHist({id:uid(), kind:info.kind, act:a.id, dayName:info.n, date:a.date || dateKey(), start:Date.now(), mins, kcalIn:a.kcal, dist:a.dist ? parseFloat(a.dist) : '', hr:a.hr ? parseFloat(a.hr) : '', ex:[], sets:0, vol:0}));
+    sortHistory();
+    toast(`Logged ${info.n}: ${mins} min`);
+    ui.act = {id:a.id, mins:'', kcal:'', dist:'', hr:'', date:dateKey()};
+  },
+  hdEdit(t, e){ e.stopPropagation(); const h = S.history.find(x => x.id === t.dataset.id); if (!h) return false; ui.hd = clone(h); ui.hd.kcalIn = h.kcalSrc === 'entered' ? String(h.kcal) : ''; if (hKind(ui.hd) === 'lift') ui.hd.ex = (ui.hd.ex || []).map(x => ({...x, sets:x.sets.map(st => ({...st}))})); ui.wview = 'hist'; window.scrollTo(0, 0); },
+  hdCancel(){ ui.hd = null; ui.wview = 'home'; },
+  hdSave(){ const h = finalizeHist(ui.hd), i = S.history.findIndex(x => x.id === h.id); if (i >= 0) S.history[i] = h; sortHistory(); ui.hd = null; ui.wview = 'home'; ui.histOpen[h.id] = true; toast('Workout updated'); },
+  hdRmEx(t){ ui.hd.ex.splice(+t.dataset.e, 1); },
+  hdRmSet(t){ ui.hd.ex[+t.dataset.e].sets.splice(+t.dataset.s, 1); },
+  hdAddSet(t){ const e = ui.hd.ex[+t.dataset.e], prev = e.sets[e.sets.length - 1] || {}; e.sets.push({w:prev.w || '', r:'', done:true}); },
+  hdAddEx(){ const n = $('#hdNewEx').value.trim(); if (!n) return false; ui.hd.ex.push({id:'x_' + uid(), name:n, type:'reps', sets:[{w:'', r:'', done:true}]}); },
+  photoPick(){ $('#photoIn').click(); return false; },
+  photoClose(){ ui.photo = null; },
+  photoRm(t){ ui.photo.items.splice(+t.dataset.r, 1); },
+  photoLog(){
+    const p = ui.photo, t = photoTotals();
+    logEntry(ui.date, {slot:p.slot, out:true, photo:true, name:p.name || 'Meal out', kcal:r0(t[0]), protein:r0(t[1]), carbs:r0(t[2]), fat:r0(t[3]), pitems:(p.items || []).map(x => ({name:x.name, g:parseFloat(x.g) || 0}))});
+    ui.photo = null; ui.photoNote = ''; toast(`Logged ${p.name}: ${r0(t[0])} kcal`);
+  },
   mbRm(t){ mb().rows.splice(+t.dataset.r, 1); },
   mbClear(){ S.mb = mbFromRecipe('', mb().slot); },
   mbLog(){
@@ -1624,13 +1798,14 @@ const A = {
     const s = S.active, st = sessStats(s);
     if (!st.sets && !st.cardioMin) return toast('Check off at least one set first'), false;
     const ex = s.ex.map(e => ({id:e.id, name:e.name, type:e.type, sets:e.sets.filter(x => x.done)})).filter(e => e.sets.length);
-    S.history.unshift({id:s.id, dayId:s.dayId, dayName:s.dayName, date:dateKey(new Date(s.start)), start:s.start, mins:Math.round((Date.now() - s.start) / 60000), ex, sets:st.sets, vol:st.vol, kcal:st.kcal});
+    S.history.unshift(finalizeHist({id:s.id, kind:'lift', dayId:s.dayId, dayName:s.dayName, date:dateKey(new Date(s.start)), start:s.start, mins:s.mins || '', kcalIn:s.kcalIn || '', ex, sets:st.sets, vol:st.vol}));
+    sortHistory();
     S.active = null; ui.wview = 'home'; window.scrollTo(0, 0);
     toast(`Saved! ${pl(st.sets, 'set')} logged`);
   },
   discard(){ if (!confirm('Discard this workout? Nothing will be saved.')) return false; S.active = null; ui.wview = 'home'; },
   toggleHist(t, e){ if (e.target.closest('button')) return false; ui.histOpen[t.dataset.id] = !ui.histOpen[t.dataset.id]; },
-  delHist(t, e){ e.stopPropagation(); if (!confirm('Delete this workout from history?')) return false; S.history = S.history.filter(x => x.id !== t.dataset.id); },
+  delHist(t, e){ e.stopPropagation(); if (!confirm('Delete this workout from history?')) return false; S.history = S.history.filter(x => x.id !== t.dataset.id); ui.hd = null; ui.wview = 'home'; },
   editDay(t, e){ e.stopPropagation(); ui.editDay = t.dataset.d; ui.wview = 'edit'; window.scrollTo(0, 0); },
   newDay(){ const id = 'd_' + uid(); S.days.push({id, name:'New day', sub:'', color:['warm','blue','green'][S.days.length % 3], dow:'', ex:[]}); ui.editDay = id; ui.wview = 'edit'; window.scrollTo(0, 0); },
   delDay(){ const d = day(ui.editDay); if (!confirm(`Delete the ${d.name} day? Your past workouts stay in history.`)) return false; S.days = S.days.filter(x => x.id !== d.id); ui.wview = 'home'; },
@@ -1682,6 +1857,14 @@ document.addEventListener('input', e => {
   else if (k === 'draft') ui.draft[t.dataset.f] = t.value;
   else if (k === 'dIng') { const row = ui.draft.ing[+t.dataset.r]; row[t.dataset.f] = t.value; const key = findKey(t.value); if (key && t.dataset.f === 'n') { row.s = catInfo(key).s; const sel = t.parentNode.querySelector('select'); if (sel) sel.value = row.s; } }
   else if (k === 'mbrow') { const i = +t.dataset.r, row = mb().rows[i]; row.amt = t.value; saveLocal(); const {m} = rowCalc(row); const el = document.getElementById('mbr-' + i); if (el) el.textContent = t.value ? macroLine(m) : 'enter amount'; const tot = $('#mbTot'); if (tot) tot.innerHTML = mbTotalsHTML(); }
+  else if (k === 'act') { ui.act[t.dataset.f] = t.value; if (t.dataset.f === 'mins') { const kc = document.querySelector('[data-i=act][data-f=kcal]'), est = kcalEst(actInfo(ui.act.id).met, parseFloat(t.value)); if (kc) kc.placeholder = est ? '~' + est + ' est.' : 'from watch'; } }
+  else if (k === 'hd') { ui.hd[t.dataset.f === 'kcal' ? 'kcalIn' : t.dataset.f] = t.value; }
+  else if (k === 'hds') { ui.hd.ex[+t.dataset.e].sets[+t.dataset.s][t.dataset.f] = t.value; }
+  else if (k === 'hdx') { ui.hd.ex[+t.dataset.e].name = t.value; }
+  else if (k === 'sessmeta' && S.active) { S.active[t.dataset.f] = t.value; save(); }
+  else if (k === 'photoNote') { ui.photoNote = t.value; }
+  else if (k === 'phname') { ui.photo.name = t.value; }
+  else if (k === 'ph') { const i = +t.dataset.r; ui.photo.items[i].g = t.value; const el = document.getElementById('ph-' + i); if (el) el.textContent = macroLine(photoItemMacros(ui.photo.items[i])); const tot = $('#phTot'); if (tot) tot.innerHTML = photoTotalsHTML(); }
   else if (k === 'cw') { ui.cw[t.dataset.id] = t.value; const o = document.getElementById('cw-' + t.dataset.id), w = parseFloat(t.value) || 0; if (o) o.innerHTML = w ? cwText(rec(t.dataset.id), +t.dataset.n, w) : ''; }
 });
 
@@ -1693,7 +1876,14 @@ document.addEventListener('change', e => {
     rd.onload = () => { try { const d = JSON.parse(rd.result); if (!d || !d.profile) throw 0; const keep = S.sync; S = migrate(d); S.sync = keep; S.shop.have = S.shop.have || {}; save(); render(); toast('Backup imported'); } catch(err) { toast("That file isn't a Prep & Lift backup"); } };
     rd.readAsText(f); return;
   }
+  if (t.id === 'photoIn') { const f = t.files[0]; t.value = ''; if (f) processPhoto(f); return; }
   if (!k) return;
+  if (k === 'act') {
+    if (t.value === '__new') { const n = (prompt('Name of the class (e.g. Spin, Barre, Yoga Sculpt):') || '').trim(); if (n) { S.customActs = S.customActs || []; const id = 'a_' + uid(); S.customActs.push({id, n, kind:'class', met:3.5}); ui.act.id = id; save(); } }
+    else ui.act.id = t.value;
+    render(); return;
+  }
+  if (k === 'phslot') { ui.photo.slot = t.value; return; }
   if (k === 'mb') { const m = mb(); if (t.dataset.f === 'rid') S.mb = Object.assign(mbFromRecipe(t.value, m.slot), {editId:m.editId}); else m.slot = t.value; }
   else if (k === 'mbrow') { mb().rows[+t.dataset.r].unit = t.value; }
   else if (k === 'mbadd') { if (t.value === '__new') { ui.tab = 'meals'; ui.meals = 'ingredients'; window.scrollTo(0, 0); } else if (t.value) mb().rows.push({k:t.value, amt:'', unit:SAUCES.has(t.value) && GPC[t.value] ? 'tbsp' : 'g', meat:isMeat(t.value)}); }
