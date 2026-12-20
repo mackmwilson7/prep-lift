@@ -141,6 +141,9 @@ td.num{width:38%;color:var(--accent);font-weight:700}
 /* insights */
 .tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
 .tile{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px;box-shadow:var(--shadow)}
+.prline{font-size:12px;font-weight:700;color:var(--warm);margin:-4px 0 6px 38px;min-height:0}
+.prline:empty{display:none}
+.prb{display:inline-block;background:var(--warm);color:#fff;font-size:10px;font-weight:800;padding:1px 6px;border-radius:6px;letter-spacing:.04em;vertical-align:1px}
 .tile .v{font-size:24px;font-weight:800;letter-spacing:-.03em;display:block;margin-top:2px}
 .tile .d{font-size:12px;color:var(--muted)}
 .insight{display:flex;gap:10px;padding:9px 0;border-top:1px solid var(--line);font-size:14px}
@@ -259,6 +262,8 @@ nav button.on{color:var(--accent);background:var(--accent-soft)}
 .cv .bar{margin-top:4px}
 .cvm{font-size:12px;font-weight:800;color:var(--accent);margin-top:3px}.cvm.need{color:var(--warm)}
 .cvdays{width:auto;padding:4px 8px;font-size:13px}
+.phban img{width:72px;height:72px;object-fit:cover;border-radius:12px;flex:none}
+.phban{background:var(--accent-soft);border-radius:14px;padding:10px;margin-bottom:4px}
 .card.photo img{width:84px;height:84px;object-fit:cover;border-radius:14px;flex:none}
 .note{font-size:13px;color:var(--muted);background:transparent;border:1px dashed var(--line2);border-radius:14px;padding:10px 12px;margin-bottom:12px}
 </style>
@@ -631,7 +636,7 @@ const WORKOUTS = [
 const KEY = 'prepLift.v1';
 function defaults(){
   return {
-    ver:5,
+    ver:6,
     profile:{heightIn:64, weight:120, age:25, sex:'female', activity:1.55, goal:-250, calOverride:'', protOverride:'', rest:90},
     recipes:clone(RECIPES), catalog:{}, plan:Object.fromEntries(DAYS.map(d => [d, {b:'', l:'', d:'', s:''}])),
     shop:{picks:{}, checked:{}, extras:[], have:{}},
@@ -669,6 +674,13 @@ function migrate(d){
   }
   if ((S2.ver || 0) < 4) S2.ver = 4;
   if ((S2.ver || 0) < 5) { S2.ver = 5; delete S2.plan; delete S2.todo; delete S2.prep; delete S2.pkg; }   // v5: grams-based meals, no week plan
+  if ((S2.ver || 0) < 6) {   // v6: shoulder press back on Push, drop unused extra days, weights in lb (Technogym stacks)
+    const push = (S2.days || []).find(d => d.id === 'push');
+    if (push && !push.ex.some(e => /shoulder press/i.test(e.name))) push.ex.unshift({id:'shoulder-press', name:'Shoulder press', sets:3, target:'8–12', type:'reps'});
+    S2.days = (S2.days || []).filter(d => ['push', 'pull', 'legs'].includes(d.id) || (S2.history || []).some(h => h.dayId === d.id) || (S2.active && S2.active.dayId === d.id));
+    S2.profile = Object.assign({}, S2.profile, {wUnit:'lb'});
+    S2.ver = 6;
+  }
   return S2;
 }
 let S = null;
@@ -813,7 +825,8 @@ function mbFromRecipe(rid, slot){
   return {slot:slot || defaultSlot(), rid:rid || '', rows};
 }
 function mb(){ if (!S.mb) S.mb = mbFromRecipe('', defaultSlot()); return S.mb; }
-function rowCalc(row){ const g = toGrams(row.k, row.amt, row.unit); return {g, m:macrosFor(row.k, g)}; }
+function rowCalc(row){ const g = toGrams(row.k, row.amt, row.unit); return {g, m:row.k ? macrosFor(row.k, g) : (row.nu ? row.nu.map(v => v * g / 100) : null)}; }
+const rowName = row => row.k ? mealName(row.k) : (row.n || 'Food');
 function mbTotals(){
   const t = [0, 0, 0, 0]; let missing = 0;
   mb().rows.forEach(row => { const {g, m} = rowCalc(row); if (m) m.forEach((v, i) => t[i] += v); else if (g) missing++; });
@@ -837,22 +850,25 @@ function ingredientOptions(){
 function viewBuilder(){
   const m = mb(), r = rec(m.rid);
   let rows = m.rows.map((row, i) => {
-    const {m: mm} = rowCalc(row), units = unitsForK(row.k);
-    return `<div class="mbrow"><div class="grow"><div class="mbn">${esc(mealName(row.k))}</div><div class="tiny" id="mbr-${i}">${row.amt ? macroLine(mm) : (row.meat ? '' : 'enter amount')}</div>
+    const {m: mm} = rowCalc(row), units = row.k ? unitsForK(row.k) : ['g', 'oz'];
+    return `<div class="mbrow"><div class="grow"><div class="mbn">${esc(rowName(row))}${row.k ? '' : ' <span class="pill plain" style="font-size:10px">photo estimate</span>'}</div><div class="tiny" id="mbr-${i}">${row.amt ? macroLine(mm) : (row.meat ? '' : 'enter amount')}</div>
         ${row.meat ? `<div class="tiny" style="color:var(--accent);font-weight:700">Protein portion: ${portionG(row.k)} g ≈ ${mealProtein()} g protein</div>` : ''}</div>
       <input class="mbamt" inputmode="decimal" value="${esc(row.amt)}" placeholder="0" data-i="mbrow" data-r="${i}" data-f="amt">
       <select class="mbunit" data-c="mbrow" data-r="${i}" data-f="unit">${units.map(u => `<option ${u === row.unit ? 'selected' : ''}>${u}</option>`).join('')}</select>
       <button class="x" data-a="mbRm" data-r="${i}" aria-label="Remove">×</button></div>`;
   }).join('');
-  return `<div class="card">
-    <div class="grid2"><select data-c="mb" data-f="slot">${SLOTS.map(([s, l]) => `<option value="${s}" ${s === m.slot ? 'selected' : ''}>${l}</option>`).join('')}</select>
+  return `<div class="card" id="mbCard">
+    ${photoBanner()}
+    <div class="grid2 ${ui.photo && ui.photo.done && m.photo ? 'mt' : ''}"><select data-c="mb" data-f="slot">${SLOTS.map(([s, l]) => `<option value="${s}" ${s === m.slot ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <select data-c="mb" data-f="rid">${recipeOptions(m.rid, 'Start from scratch')}</select></div>
     ${m.editId ? `<p class="tiny" style="color:var(--warm);font-weight:700">Editing a meal you already logged.</p>` : ''}
     <div class="mt">${rows || `<p class="sub" style="margin:4px 0">Pick a recipe to load its ingredients, or add ingredients one at a time.</p>`}</div>
     <select class="mt" data-c="mbadd">${ingredientOptions()}</select>
     <div id="mbTot">${mbTotalsHTML()}</div>
     <div class="grid2 mt"><button class="ghost" data-a="mbClear">Clear</button><button data-a="mbLog">${m.editId ? 'Save changes' : 'Log meal'}</button></div>
-    <p class="tiny">Weigh each ingredient in grams. Sauces and oils can be entered in tbsp or tsp. ${r ? 'The app remembers your amounts for this recipe next time.' : ''}</p>
+    <p class="tiny">Weigh each ingredient in grams. Sauces and oils can be entered in tbsp or tsp. ${r && !m.photo ? 'The app remembers your amounts for this recipe next time.' : ''}</p>
+    ${m.photo ? '' : `<input class="mt" id="photoNote" placeholder="Snapping a photo? Add a hint (optional), e.g. Chipotle, no rice" value="${esc(ui.photoNote || '')}" data-i="photoNote">`}
+    ${syncOn() ? '' : '<p class="tiny">Photo estimates need Google Sheets sync and a Gemini key (see Me).</p>'}
   </div>`;
 }
 
@@ -886,15 +902,13 @@ function viewToday(){
     </div>
     <div class="tiny" style="margin-top:10px">${fmtN(dd.kcal)} of ${fmtN(t.cal)} kcal eaten${dd.burned ? ` · burned ~${fmtN(dd.burned)} in workouts` : ''}</div>
   </div>
-  <h2>Log a meal</h2>
+  <div class="row between" style="margin:26px 2px 10px"><h2 style="margin:0">Log a meal</h2><button class="small soft" data-a="photoPick">Snap a photo</button></div>
+  <input type="file" id="photoIn" accept="image/*" class="hidden">
+  ${photoPanel()}
   ${viewBuilder()}
   <h2>Ate out or something quick</h2>
-  ${photoPanel()}
   <div class="card">
-    <div class="row" style="gap:8px"><input id="photoNote" placeholder="What is it? (optional, helps the photo estimate)" value="${esc(ui.photoNote || '')}" data-i="photoNote"><button class="small" data-a="photoPick">Photo</button></div>
-    <input type="file" id="photoIn" accept="image/*" class="hidden">
-    <p class="tiny">Snap your plate and the app estimates the macros${syncOn() ? '' : ' (needs Google Sheets sync and a Gemini key, see Me)'}. Or type the numbers below.</p>
-    <input id="xName" class="mt" placeholder="e.g. Chipotle chicken bowl">
+    <input id="xName" placeholder="e.g. Chipotle chicken bowl">
     <div class="grid2 mt" style="grid-template-columns:repeat(4,1fr);gap:6px">
       <input id="xKcal" inputmode="numeric" placeholder="kcal"><input id="xProt" inputmode="numeric" placeholder="P (g)"><input id="xCarb" inputmode="numeric" placeholder="C (g)"><input id="xFat" inputmode="numeric" placeholder="F (g)">
     </div>
@@ -1230,7 +1244,7 @@ function syncCard(){
   </div>`;
 }
 
-const SYNC_SCRIPT = "/**\n * Prep & Lift \u2192 Google Sheets sync + photo macros (version 2)\n * 1. Change SECRET below to your own password (letters and numbers, no spaces).\n * 2. Deploy \u2192 New deployment \u2192 type \"Web app\" \u2192 Execute as \"Me\" \u2192 Who has access \"Anyone\" \u2192 Deploy.\n * 3. Copy the Web app URL and paste it, with the same SECRET, into the app (Me \u2192 Google Sheets sync).\n * Photo macros: paste a free Gemini API key from aistudio.google.com/apikey into GEMINI_KEY below.\n * After editing, redeploy: Deploy \u2192 Manage deployments \u2192 pencil \u2192 Version: New version \u2192 Deploy.\n */\nconst SECRET = 'CHANGE-ME';\nconst GEMINI_KEY = 'PASTE-GEMINI-KEY-HERE';\n\nfunction doGet(e) {\n  if (!e || !e.parameter || e.parameter.key !== SECRET) return json_({error: 'Wrong key'});\n  return json_({state: readState_()});\n}\n\nfunction doPost(e) {\n  let body;\n  try { body = JSON.parse(e.postData.contents); } catch (err) { return json_({error: 'Bad data'}); }\n  if (body.key !== SECRET) return json_({error: 'Wrong key'});\n  if (body.action === 'photo') return json_(analyzePhoto_(body.image, body.note || ''));\n  const lock = LockService.getScriptLock();\n  lock.waitLock(20000);\n  try {\n    const cur = readState_();\n    if (cur && body.force !== true && (cur.updatedAt || 0) > (body.state.updatedAt || 0)) return json_({stale: true, state: cur});\n    writeTables_(body.state);\n    writeState_(body.state);\n    return json_({ok: true, savedAt: Date.now()});\n  } finally {\n    lock.releaseLock();\n  }\n}\n\nfunction json_(o) {\n  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);\n}\nfunction sheet_(name) {\n  const ss = SpreadsheetApp.getActiveSpreadsheet();\n  return ss.getSheetByName(name) || ss.insertSheet(name);\n}\n\n// The app's full data is stored as text in a hidden \"_data\" sheet (split into pieces, each starting with \"~\").\nfunction readState_() {\n  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('_data');\n  if (!sh || sh.getLastRow() < 1) return null;\n  const txt = sh.getRange(1, 1, sh.getLastRow(), 1).getValues().map(r => String(r[0]).slice(1)).join('');\n  return txt ? JSON.parse(txt) : null;\n}\nfunction writeState_(st) {\n  const sh = sheet_('_data');\n  sh.clear();\n  const s = JSON.stringify(st), rows = [];\n  for (let i = 0; i < s.length; i += 40000) rows.push(['~' + s.slice(i, i + 40000)]);\n  sh.getRange(1, 1, rows.length, 1).setValues(rows);\n  if (!sh.isSheetHidden() && SpreadsheetApp.getActiveSpreadsheet().getSheets().length > 1) sh.hideSheet();\n}\n\n// Readable tabs you can look at, chart, or download as Excel.\nfunction writeTables_(st) {\n  const put = (name, header, data) => {\n    const sh = sheet_(name);\n    sh.clear();\n    const all = [header].concat(data);\n    sh.getRange(1, 1, all.length, header.length).setValues(all);\n    sh.getRange(1, 1, 1, header.length).setFontWeight('bold');\n    sh.setFrozenRows(1);\n  };\n  const num = v => { const n = parseFloat(v); return isNaN(n) ? (v == null ? '' : String(v)) : n; };\n  const w = [];\n  (st.history || []).forEach(h => (h.ex || []).forEach(e => (e.sets || []).forEach((s, i) => w.push([h.date, h.dayName, e.name, i + 1, num(s.w), num(s.r)]))));\n  put('Workouts', ['Date', 'Workout', 'Exercise', 'Set', 'Weight (lb)', 'Reps / sec / min'], w);\n  const slots = {b: 'Breakfast', l: 'Lunch', d: 'Dinner', s: 'Snack'}, m = [], d = [];\n  Object.keys(st.logs || {}).sort().reverse().forEach(day => {\n    const t = [0, 0, 0, 0];\n    (st.logs[day].entries || []).forEach(x => {\n      const v = [+x.kcal || 0, +x.protein || 0, +x.carbs || 0, +x.fat || 0];\n      v.forEach((n, i) => t[i] += n);\n      m.push([day, slots[x.slot] || '', x.name || ''].concat(v.map(n => Math.round(n))));\n    });\n    d.push([day].concat(t.map(n => Math.round(n))));\n  });\n  put('Meals', ['Date', 'Meal', 'What', 'Calories', 'Protein (g)', 'Carbs (g)', 'Fat (g)'], m);\n  put('Daily totals', ['Date', 'Calories', 'Protein (g)', 'Carbs (g)', 'Fat (g)'], d);\n  const acts = (st.history || []).filter(h => h.kind === 'class' || h.kind === 'cardio' || h.mins || h.kcal)\n    .map(h => [h.date, h.kind === 'class' ? 'Class' : h.kind === 'cardio' ? 'Cardio' : 'Lifting', h.dayName || '', num(h.mins), Math.round(+h.kcal || 0), num(h.dist), num(h.hr)]);\n  put('Activities', ['Date', 'Type', 'What', 'Minutes', 'Calories', 'Distance (mi)', 'Avg heart rate'], acts);\n  put('Weight', ['Date', 'Weight (lb)'], (st.weights || []).slice().sort((a, b) => a.date < b.date ? 1 : -1).map(x => [x.date, x.lb]));\n}\n\n\n// ---------- Photo \u2192 macros with Google Gemini ----------\nfunction analyzePhoto_(image, note) {\n  if (!GEMINI_KEY || GEMINI_KEY.indexOf('PASTE') === 0) return {error: 'Add your Gemini API key to the script first'};\n  if (!image) return {error: 'No photo received'};\n  const prompt = 'You estimate nutrition from meal photos. Identify each food in the photo, estimate its portion in grams, ' +\n    'and its calories, protein, carbs and fat. Include cooking oils, dressings and sauces you can reasonably infer. ' +\n    (note ? 'The person says: \"' + note.replace(/\"/g, \"'\") + '\". Use that. ' : '') +\n    'Reply with JSON only, in this shape: {\"name\": \"short meal name\", \"items\": [{\"name\": \"food\", \"grams\": 0, \"kcal\": 0, \"protein\": 0, \"carbs\": 0, \"fat\": 0}], ' +\n    '\"confidence\": \"low\" or \"medium\" or \"high\", \"notes\": \"one short sentence about what could make this estimate off\"}. Use single numbers, not ranges.';\n  const payload = {contents: [{parts: [{inline_data: {mime_type: 'image/jpeg', data: image}}, {text: prompt}]}],\n                   generationConfig: {responseMimeType: 'application/json', temperature: 0.2}};\n  for (let attempt = 0; attempt < 2; attempt++) {\n    const model = pickModel_(attempt > 0);\n    const res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', {\n      method: 'post', contentType: 'application/json', headers: {'x-goog-api-key': GEMINI_KEY},\n      payload: JSON.stringify(payload), muteHttpExceptions: true});\n    const code = res.getResponseCode(), out = JSON.parse(res.getContentText() || '{}');\n    if (code === 404 && attempt === 0) continue;   // model name changed: pick again\n    if (code === 429) return {error: 'Gemini daily free limit reached. Try again later.'};\n    if (code !== 200) return {error: 'Gemini error ' + code + ': ' + ((out.error && out.error.message) || 'unknown')};\n    const text = ((((out.candidates || [])[0] || {}).content || {}).parts || []).map(p => p.text || '').join('');\n    try { return {ok: true, meal: JSON.parse(text.replace(/^```(json)?|```$/g, '').trim()), model: model}; }\n    catch (e) { return {error: 'Could not read the estimate. Try another photo.'}; }\n  }\n  return {error: 'No Gemini model available'};\n}\n\n// Finds a current \"Flash\" model so the script keeps working when Google renames models.\nfunction pickModel_(refresh) {\n  const props = PropertiesService.getScriptProperties();\n  if (!refresh && props.getProperty('MODEL')) return props.getProperty('MODEL');\n  let pick = 'gemini-flash-latest';\n  try {\n    const res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', {headers: {'x-goog-api-key': GEMINI_KEY}, muteHttpExceptions: true});\n    const models = (JSON.parse(res.getContentText()).models || [])\n      .filter(m => (m.supportedGenerationMethods || []).indexOf('generateContent') >= 0)\n      .map(m => m.name.replace('models/', ''))\n      .filter(n => /flash/.test(n) && !/lite|image|tts|live|audio|embed|exp|preview/.test(n));\n    if (models.indexOf('gemini-flash-latest') >= 0) pick = 'gemini-flash-latest';\n    else if (models.length) {\n      const ver = n => parseFloat((n.match(/gemini-(\\d+(\\.\\d+)?)/) || [0, 0])[1]);\n      models.sort((a, b) => ver(b) - ver(a) || a.length - b.length);\n      pick = models[0];\n    }\n  } catch (e) {}\n  props.setProperty('MODEL', pick);\n  return pick;\n}\n";
+const SYNC_SCRIPT = "/**\n * Prep & Lift \u2192 Google Sheets sync + photo macros (version 3)\n * 1. Change SECRET below to your own password (letters and numbers, no spaces).\n * 2. Deploy \u2192 New deployment \u2192 type \"Web app\" \u2192 Execute as \"Me\" \u2192 Who has access \"Anyone\" \u2192 Deploy.\n * 3. Copy the Web app URL and paste it, with the same SECRET, into the app (Me \u2192 Google Sheets sync).\n * Photo macros: paste a free Gemini API key from aistudio.google.com/apikey into GEMINI_KEY below.\n * After editing, redeploy: Deploy \u2192 Manage deployments \u2192 pencil \u2192 Version: New version \u2192 Deploy.\n */\nconst SECRET = 'CHANGE-ME';\nconst GEMINI_KEY = 'PASTE-GEMINI-KEY-HERE';\n\nfunction doGet(e) {\n  if (!e || !e.parameter || e.parameter.key !== SECRET) return json_({error: 'Wrong key'});\n  return json_({state: readState_()});\n}\n\nfunction doPost(e) {\n  let body;\n  try { body = JSON.parse(e.postData.contents); } catch (err) { return json_({error: 'Bad data'}); }\n  if (body.key !== SECRET) return json_({error: 'Wrong key'});\n  if (body.action === 'photo') return json_(analyzePhoto_(body.image, body.note || '', body.catalog || [], body.recipes || []));\n  const lock = LockService.getScriptLock();\n  lock.waitLock(20000);\n  try {\n    const cur = readState_();\n    if (cur && body.force !== true && (cur.updatedAt || 0) > (body.state.updatedAt || 0)) return json_({stale: true, state: cur});\n    writeTables_(body.state);\n    writeState_(body.state);\n    return json_({ok: true, savedAt: Date.now()});\n  } finally {\n    lock.releaseLock();\n  }\n}\n\nfunction json_(o) {\n  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);\n}\nfunction sheet_(name) {\n  const ss = SpreadsheetApp.getActiveSpreadsheet();\n  return ss.getSheetByName(name) || ss.insertSheet(name);\n}\n\n// The app's full data is stored as text in a hidden \"_data\" sheet (split into pieces, each starting with \"~\").\nfunction readState_() {\n  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('_data');\n  if (!sh || sh.getLastRow() < 1) return null;\n  const txt = sh.getRange(1, 1, sh.getLastRow(), 1).getValues().map(r => String(r[0]).slice(1)).join('');\n  return txt ? JSON.parse(txt) : null;\n}\nfunction writeState_(st) {\n  const sh = sheet_('_data');\n  sh.clear();\n  const s = JSON.stringify(st), rows = [];\n  for (let i = 0; i < s.length; i += 40000) rows.push(['~' + s.slice(i, i + 40000)]);\n  sh.getRange(1, 1, rows.length, 1).setValues(rows);\n  if (!sh.isSheetHidden() && SpreadsheetApp.getActiveSpreadsheet().getSheets().length > 1) sh.hideSheet();\n}\n\n// Readable tabs you can look at, chart, or download as Excel.\nfunction writeTables_(st) {\n  const put = (name, header, data) => {\n    const sh = sheet_(name);\n    sh.clear();\n    const all = [header].concat(data);\n    sh.getRange(1, 1, all.length, header.length).setValues(all);\n    sh.getRange(1, 1, 1, header.length).setFontWeight('bold');\n    sh.setFrozenRows(1);\n  };\n  const num = v => { const n = parseFloat(v); return isNaN(n) ? (v == null ? '' : String(v)) : n; };\n  const w = [];\n  (st.history || []).forEach(h => (h.ex || []).forEach(e => (e.sets || []).forEach((s, i) => w.push([h.date, h.dayName, e.name, i + 1, num(s.w), num(s.r)]))));\n  put('Workouts', ['Date', 'Workout', 'Exercise', 'Set', 'Weight (lb)', 'Reps / sec / min'], w);\n  const slots = {b: 'Breakfast', l: 'Lunch', d: 'Dinner', s: 'Snack'}, m = [], d = [];\n  Object.keys(st.logs || {}).sort().reverse().forEach(day => {\n    const t = [0, 0, 0, 0];\n    (st.logs[day].entries || []).forEach(x => {\n      const v = [+x.kcal || 0, +x.protein || 0, +x.carbs || 0, +x.fat || 0];\n      v.forEach((n, i) => t[i] += n);\n      m.push([day, slots[x.slot] || '', x.name || ''].concat(v.map(n => Math.round(n))));\n    });\n    d.push([day].concat(t.map(n => Math.round(n))));\n  });\n  put('Meals', ['Date', 'Meal', 'What', 'Calories', 'Protein (g)', 'Carbs (g)', 'Fat (g)'], m);\n  put('Daily totals', ['Date', 'Calories', 'Protein (g)', 'Carbs (g)', 'Fat (g)'], d);\n  const acts = (st.history || []).filter(h => h.kind === 'class' || h.kind === 'cardio' || h.mins || h.kcal)\n    .map(h => [h.date, h.kind === 'class' ? 'Class' : h.kind === 'cardio' ? 'Cardio' : 'Lifting', h.dayName || '', num(h.mins), Math.round(+h.kcal || 0), num(h.dist), num(h.hr)]);\n  put('Activities', ['Date', 'Type', 'What', 'Minutes', 'Calories', 'Distance (mi)', 'Avg heart rate'], acts);\n  put('Weight', ['Date', 'Weight (lb)'], (st.weights || []).slice().sort((a, b) => a.date < b.date ? 1 : -1).map(x => [x.date, x.lb]));\n}\n\n\n// ---------- Photo \u2192 macros with Google Gemini ----------\nfunction analyzePhoto_(image, note, catalog, recipes) {\n  if (!GEMINI_KEY || GEMINI_KEY.indexOf('PASTE') === 0) return {error: 'Add your Gemini API key to the script first'};\n  if (!image) return {error: 'No photo received'};\n  const ingList = catalog.map(c => c.k + ': ' + c.name).join('\\n');\n  const recList = recipes.map(r => r.id + ': ' + r.name + ' (' + r.keys.join(', ') + ')').join('\\n');\n  const prompt = 'You estimate what is in a meal photo so the person can log it. ' +\n    (note ? 'The person says: \"' + String(note).replace(/\"/g, \"'\") + '\". Use that. ' : '') +\n    'List each ingredient you can see or reasonably infer (include oils, dressings and sauces) with an estimated weight in grams. ' +\n    'Weigh meat, rice, noodles and quinoa as cooked. ' +\n    (ingList ? 'Whenever a food matches one of the person\\'s known ingredients below, use that ingredient\\'s key and do not give nutrition for it.\\nKnown ingredients (key: name):\\n' + ingList + '\\n' : '') +\n    (recList ? 'If the meal looks like one of the person\\'s recipes below, set recipeId to its id (otherwise null).\\nRecipes (id: name (ingredient keys)):\\n' + recList + '\\n' : '') +\n    'For a food that is not in the known list, set key to null and estimate its nutrition per 100 g. ' +\n    'Reply with JSON only, in this shape: {\"name\": \"short meal name\", \"recipeId\": null, \"items\": [{\"key\": \"chicken\", \"name\": \"Chicken breast\", \"grams\": 120, \"per100\": null}, ' +\n    '{\"key\": null, \"name\": \"Flour tortilla chips\", \"grams\": 30, \"per100\": {\"kcal\": 500, \"protein\": 7, \"carbs\": 63, \"fat\": 25}}], ' +\n    '\"confidence\": \"low\" or \"medium\" or \"high\", \"notes\": \"one short sentence about what could make this estimate off\"}. Use single numbers, not ranges.';\n  const payload = {contents: [{parts: [{inline_data: {mime_type: 'image/jpeg', data: image}}, {text: prompt}]}],\n                   generationConfig: {responseMimeType: 'application/json', temperature: 0.2}};\n  for (let attempt = 0; attempt < 2; attempt++) {\n    const model = pickModel_(attempt > 0);\n    const res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', {\n      method: 'post', contentType: 'application/json', headers: {'x-goog-api-key': GEMINI_KEY},\n      payload: JSON.stringify(payload), muteHttpExceptions: true});\n    const code = res.getResponseCode(), out = JSON.parse(res.getContentText() || '{}');\n    if (code === 404 && attempt === 0) continue;   // model name changed: pick again\n    if (code === 429) return {error: 'Gemini daily free limit reached. Try again later.'};\n    if (code !== 200) return {error: 'Gemini error ' + code + ': ' + ((out.error && out.error.message) || 'unknown')};\n    const text = ((((out.candidates || [])[0] || {}).content || {}).parts || []).map(p => p.text || '').join('');\n    try { return {ok: true, meal: JSON.parse(text.replace(/^```(json)?|```$/g, '').trim()), model: model}; }\n    catch (e) { return {error: 'Could not read the estimate. Try another photo.'}; }\n  }\n  return {error: 'No Gemini model available'};\n}\n\n// Finds a current \"Flash\" model so the script keeps working when Google renames models.\nfunction pickModel_(refresh) {\n  const props = PropertiesService.getScriptProperties();\n  if (!refresh && props.getProperty('MODEL')) return props.getProperty('MODEL');\n  let pick = 'gemini-flash-latest';\n  try {\n    const res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', {headers: {'x-goog-api-key': GEMINI_KEY}, muteHttpExceptions: true});\n    const models = (JSON.parse(res.getContentText()).models || [])\n      .filter(m => (m.supportedGenerationMethods || []).indexOf('generateContent') >= 0)\n      .map(m => m.name.replace('models/', ''))\n      .filter(n => /flash/.test(n) && !/lite|image|tts|live|audio|embed|exp|preview/.test(n));\n    if (models.indexOf('gemini-flash-latest') >= 0) pick = 'gemini-flash-latest';\n    else if (models.length) {\n      const ver = n => parseFloat((n.match(/gemini-(\\d+(\\.\\d+)?)/) || [0, 0])[1]);\n      models.sort((a, b) => ver(b) - ver(a) || a.length - b.length);\n      pick = models[0];\n    }\n  } catch (e) {}\n  props.setProperty('MODEL', pick);\n  return pick;\n}\n";
 
 /* ============ classes, cardio and calories ============ */
 // MET values from the 2024 Adult Compendium of Physical Activities (machines are general estimates)
@@ -1240,6 +1254,9 @@ const ACTS = {
   stairs:{n:'Stair climber', kind:'cardio', met:9.0}, rower:{n:'Rower', kind:'cardio', met:7.0},
 };
 const LIFT_MET = 3.5;
+// Effort levels for lifting (2024 Compendium): machine circuits at 8–15 reps (Technogym selectorized stacks) = 3.5,
+// heavy compound lifts = 5.0, vigorous/bodybuilding style with short rests = 6.0
+const EFFORT = {mod:{n:'Moderate (machines, 8–15 reps)', met:3.5}, hard:{n:'Hard (heavy weights, low reps)', met:5.0}, max:{n:'Very hard (short rests, near failure)', met:6.0}};
 const actInfo = id => ACTS[id] || (S.customActs || []).find(a => a.id === id) || {n:id, kind:'class', met:3.5};
 const kcalEst = (met, mins) => Math.round(met * S.profile.weight * 0.4536 * (mins || 0) / 60);
 const hKind = h => h.kind || 'lift';
@@ -1259,6 +1276,21 @@ function histLine(x){
   if (x.kcal) bits.push(`${x.kcalSrc === 'entered' ? '' : '~'}${fmtN(x.kcal)} kcal`);
   return bits.join(' · ');
 }
+const sameEx = (e, id, name) => e.id === id || (e.name || '').trim().toLowerCase() === (name || '').trim().toLowerCase();
+function bestFor(id, name, skipId){
+  let b = null;
+  S.history.forEach(h => { if (h.id === skipId) return; (h.ex || []).forEach(e => { if (!sameEx(e, id, name) || (e.type && e.type !== 'reps')) return; (e.sets || []).forEach(st => { const w = parseFloat(st.w), r = parseFloat(st.r) || 0; if (!w) return; if (!b || w > b.w || (w === b.w && r > b.r)) b = {w, r, date:h.date}; }); }); });
+  return b;
+}
+function prCheck(e, st, skipId){
+  if (e.type && e.type !== 'reps') return null;
+  const w = parseFloat(st.w), r = parseFloat(st.r) || 0; if (!w) return null;
+  const b = bestFor(e.id, e.name, skipId); if (!b) return null;
+  if (w > b.w) return {kind:'weight', text:`New PR! ${w} lb beats your best of ${b.w} lb`};
+  if (w === b.w && r > b.r) return {kind:'reps', text:`Rep PR! ${w} lb × ${r} beats × ${b.r}`};
+  return null;
+}
+function prLine(e, st){ const p = prCheck(e, st, S.active && S.active.id); return p ? `<span class="prb">PR</span> ${esc(p.text)}` : ''; }
 function personalBests(){
   const best = {};
   S.history.forEach(h => (h.ex || []).forEach(e => { if (e.type && e.type !== 'reps') return; (e.sets || []).forEach(st => { const w = parseFloat(st.w); if (!w) return; const b = best[e.name]; if (!b || w > b.w || (w === b.w && (parseFloat(st.r) || 0) > b.r)) best[e.name] = {w, r:parseFloat(st.r) || 0, date:h.date}; }); }));
@@ -1287,6 +1319,7 @@ function viewHistEdit(){
       <div class="grid2 mt"><div><label class="f">Minutes</label><input inputmode="numeric" value="${esc(d.mins || '')}" data-i="hd" data-f="mins"></div>
       <div><label class="f">Calories</label><input inputmode="numeric" value="${esc(d.kcalIn || '')}" placeholder="${d.kcal && d.kcalSrc !== 'entered' ? '~' + d.kcal + ' est.' : 'optional'}" data-i="hd" data-f="kcal"></div></div>
       ${k === 'cardio' ? `<div class="grid2 mt"><div><label class="f">Distance (mi)</label><input inputmode="decimal" value="${esc(d.dist || '')}" data-i="hd" data-f="dist"></div><div><label class="f">Avg heart rate</label><input inputmode="numeric" value="${esc(d.hr || '')}" data-i="hd" data-f="hr"></div></div>` : ''}
+      ${k === 'lift' ? `<label class="f mt">Effort</label><select data-c="hdeff">${Object.entries(EFFORT).map(([v, x]) => `<option value="${v}" ${(d.effort || 'mod') === v ? 'selected' : ''}>${x.n}</option>`).join('')}</select>` : ''}
       <p class="tiny">Leave calories blank to use the estimate.</p></div>`;
   if (k === 'lift') {
     d.ex.forEach((e, i) => {
@@ -1312,13 +1345,28 @@ function finalizeHist(h){
   h.mins = mins || '';
   const entered = parseFloat(h.kcalIn);
   if (!isNaN(entered) && h.kcalIn !== '') { h.kcal = Math.round(entered); h.kcalSrc = 'entered'; }
-  else { const met = k === 'lift' ? LIFT_MET : actInfo(h.act).met; h.kcal = kcalEst(met, mins || (k === 'lift' ? h.sets * 2.5 : 0)); h.kcalSrc = 'est'; }
+  else { const met = k === 'lift' ? (EFFORT[h.effort] || EFFORT.mod).met : actInfo(h.act).met; h.kcal = kcalEst(met, mins || (k === 'lift' ? h.sets * 2.5 : 0)); h.kcalSrc = 'est'; }
   delete h.kcalIn;
   return h;
 }
 function sortHistory(){ S.history.sort((a, b) => b.date.localeCompare(a.date) || (b.start || 0) - (a.start || 0)); }
 
 /* ============ photo → macros (Gemini through your Apps Script) ============ */
+function photoContext(){
+  const catalog = Object.keys(Object.assign({}, CAT, S.catalog)).filter(k => nu(k)).map(k => ({k, name:mealName(k)}));
+  const recipes = S.recipes.map(r => ({id:r.id, name:r.name, keys:recipeKeys(r)}));
+  return {catalog, recipes};
+}
+function photoToRows(m){
+  return (m.items || []).map(x => {
+    const g = Math.round(+x.grams || 0);
+    let k = x.key && (CAT[x.key] || S.catalog[x.key]) ? x.key : (x.name ? findKey(x.name) : null);
+    if (k && nu(k)) return {k, amt:String(g), unit:'g', meat:isMeat(k)};
+    let n100 = x.per100 ? [+x.per100.kcal || 0, +x.per100.protein || 0, +x.per100.carbs || 0, +x.per100.fat || 0] : null;
+    if (!n100 && g && x.kcal != null) n100 = [x.kcal, x.protein, x.carbs, x.fat].map(v => (+v || 0) / g * 100);   // older script reply
+    return {k:null, n:x.name || 'Food', nu:n100, amt:String(g), unit:'g'};
+  });
+}
 async function processPhoto(file){
   if (!syncOn()) { toast('Connect Google Sheets sync first (Me tab)'); return; }
   try {
@@ -1328,36 +1376,39 @@ async function processPhoto(file){
     c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
     c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
     const data = c.toDataURL('image/jpeg', 0.8);
-    ui.photo = {img:data, loading:true, slot:defaultSlot()}; render();
-    const r = await fetch(syncCfg().url, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify({key:syncCfg().key, action:'photo', image:data.split(',')[1], note:($('#photoNote') && $('#photoNote').value) || ui.photoNote || ''})});
+    ui.photo = {img:data, loading:true}; render();
+    const ctx = photoContext();
+    const r = await fetch(syncCfg().url, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify({key:syncCfg().key, action:'photo', image:data.split(',')[1], note:ui.photoNote || '', catalog:ctx.catalog, recipes:ctx.recipes})});
     const j = await r.json();
     if (j.error) { ui.photo = {...ui.photo, loading:false, error:j.error === 'Bad data' ? 'Your sync script needs the update that adds photos (Me → Google Sheets sync).' : j.error}; }
     else {
-      const m = j.meal || {};
-      ui.photo = {...ui.photo, loading:false, name:m.name || 'Meal out', confidence:m.confidence || '', notes:m.notes || '',
-        items:(m.items || []).map(x => ({name:x.name, g0:+x.grams || 0, g:String(Math.round(+x.grams || 0)), kcal:+x.kcal || 0, protein:+x.protein || 0, carbs:+x.carbs || 0, fat:+x.fat || 0}))};
+      const m = j.meal || {}, rid = m.recipeId && rec(m.recipeId) ? m.recipeId : '';
+      S.mb = {slot:mb().slot || defaultSlot(), rid, name:m.name || '', photo:true, rows:photoToRows(m)};
+      ui.photo = {img:data, done:true, confidence:m.confidence || '', notes:m.notes || '', name:m.name || '', rid};
+      saveLocal();
     }
   } catch (e) { ui.photo = {...(ui.photo || {}), loading:false, error:'Couldn\'t reach your Google Sheet script. Check your connection.'}; }
   render();
+  const card = document.getElementById('mbCard'); if (card) card.scrollIntoView({behavior:'smooth', block:'start'});
 }
 function photoItemMacros(x){ const f = x.g0 ? (parseFloat(x.g) || 0) / x.g0 : 1; return [x.kcal * f, x.protein * f, x.carbs * f, x.fat * f]; }
 function photoTotals(){ const t = [0, 0, 0, 0]; (ui.photo.items || []).forEach(x => photoItemMacros(x).forEach((v, i) => t[i] += v)); return t; }
 function photoTotalsHTML(){ const t = photoTotals(); return `<div class="mbtot"><div><b>${r0(t[0])}</b><span>kcal</span></div><div><b>${r0(t[1])}g</b><span>protein</span></div><div><b>${r0(t[2])}g</b><span>carbs</span></div><div><b>${r0(t[3])}g</b><span>fat</span></div></div>`; }
 function photoPanel(){
   const p = ui.photo;
-  if (!p) return '';
+  if (!p || p.done) return '';
   let h = `<div class="card photo"><div class="row" style="align-items:flex-start;gap:12px"><img src="${p.img}" alt="Your meal photo"><div class="grow">`;
-  if (p.loading) return h + `<b>Estimating your meal…</b><p class="tiny">This takes a few seconds.</p></div></div></div>`;
-  if (p.error) return h + `<b>Couldn't estimate this one</b><p class="tiny" style="color:var(--danger)">${esc(p.error)}</p><button class="ghost small" data-a="photoClose">Close</button></div></div></div>`;
-  h += `<input value="${esc(p.name)}" data-i="phname" style="font-weight:700">
-    <div class="tiny" style="margin-top:4px">${p.confidence ? `<span class="pill ${p.confidence === 'high' ? '' : 'warm'}">${esc(p.confidence)} confidence</span> ` : ''}${esc(p.notes || '')}</div></div></div>
-    <div class="mt">${(p.items || []).map((x, i) => `<div class="mbrow"><div class="grow"><div class="mbn">${esc(x.name)}</div><div class="tiny" id="ph-${i}">${macroLine(photoItemMacros(x))}</div></div>
-      <input class="mbamt" inputmode="decimal" value="${esc(x.g)}" data-i="ph" data-r="${i}"><span class="tiny" style="width:14px">g</span><button class="x" data-a="photoRm" data-r="${i}" aria-label="Remove">×</button></div>`).join('')}</div>
-    <div id="phTot">${photoTotalsHTML()}</div>
-    <p class="tiny">This is an AI estimate from the photo. Adjust the grams if a portion looks off, and remove anything you didn't eat.</p>
-    <div class="grid2 mt"><select data-c="phslot">${SLOTS.map(([s, l]) => `<option value="${s}" ${s === p.slot ? 'selected' : ''}>${l}</option>`).join('')}</select><button data-a="photoLog">Log it</button></div>
-    <button class="link tiny mt" data-a="photoClose">Discard</button></div>`;
-  return h;
+  if (p.loading) return h + `<b>Looking at your meal…</b><p class="tiny">Matching it to your recipes and ingredients. This takes a few seconds.</p></div></div></div>`;
+  return h + `<b>Couldn't estimate this one</b><p class="tiny" style="color:var(--danger)">${esc(p.error || '')}</p><button class="ghost small" data-a="photoClose">Close</button></div></div></div>`;
+}
+function photoBanner(){
+  const p = ui.photo, m = mb();
+  if (!p || !p.done || !m.photo) return '';
+  return `<div class="row phban" style="gap:12px;align-items:flex-start"><img src="${p.img}" alt="Your meal photo"><div class="grow">
+    <b>From your photo${p.rid ? `: looks like your ${esc(rec(p.rid).name)}` : ''}</b>
+    <div class="tiny" style="margin-top:2px">${p.confidence ? `<span class="pill ${p.confidence === 'high' ? '' : 'warm'}">${esc(p.confidence)} confidence</span> ` : ''}${esc(p.notes || '')}</div>
+    <div class="tiny" style="margin-top:4px">Check each ingredient and its grams. Fix anything that's wrong, remove what you didn't eat, and add anything it missed.</div></div></div>
+    <label class="f mt">Meal name</label><input value="${esc(m.name || '')}" data-i="mbname" placeholder="e.g. Burrito bowl at Chipotle">`;
 }
 
 function viewWorkout(){
@@ -1394,7 +1445,7 @@ function viewWorkout(){
     const k = hKind(x), tag = k === 'class' ? '<span class="pill blue">Class</span>' : k === 'cardio' ? '<span class="pill warm">Cardio</span>' : '';
     h += `<div class="card hist" data-a="toggleHist" data-id="${x.id}"><div class="row between"><div><b>${esc(x.dayName)}</b> ${tag} <span class="sub">· ${niceDate(x.date)}</span><div class="tiny">${histLine(x)}</div></div><span class="chev">${open ? '−' : '+'}</span></div>`;
     if (open) {
-      if (k === 'lift' && x.ex.length) h += `<table>` + x.ex.map(e => `<tr><td>${esc(e.name)}</td><td class="num" style="text-align:right">${esc(setsText(e, e.sets))}</td></tr>`).join('') + `</table>`;
+      if (k === 'lift' && x.ex.length) h += `<table>` + x.ex.map(e => `<tr><td>${esc(e.name)}${e.sets.some(st => st.pr) ? ' <span class="prb">PR</span>' : ''}</td><td class="num" style="text-align:right">${esc(setsText(e, e.sets))}</td></tr>`).join('') + `</table>`;
       h += `<div class="row mt" style="justify-content:flex-end"><button class="ghost small" data-a="hdEdit" data-id="${x.id}">Edit</button><button class="danger small" data-a="delHist" data-id="${x.id}">Delete</button></div>`;
     }
     h += `</div>`;
@@ -1421,7 +1472,8 @@ function viewSession(){
       h += `<div class="setrow ${x.done ? 'done' : ''}"><span class="n">${j + 1}</span>
         <input inputmode="${e.type === 'cardio' ? 'text' : 'decimal'}" data-i="set" data-e="${i}" data-s="${j}" data-f="w" value="${esc(x.w)}" placeholder="${esc(ph.w || (e.type === 'cardio' ? '3.0 mph 10%' : e.type === 'reps' ? '—' : 'bodyweight'))}">
         <input inputmode="decimal" data-i="set" data-e="${i}" data-s="${j}" data-f="r" value="${esc(x.r)}" placeholder="${esc(ph.r || String(e.target).replace(/\/.*/, ''))}">
-        <button class="chk ${x.done ? 'on' : ''}" data-a="toggleSet" data-e="${i}" data-s="${j}" aria-label="Set done">✓</button></div>`;
+        <button class="chk ${x.done ? 'on' : ''}" data-a="toggleSet" data-e="${i}" data-s="${j}" aria-label="Set done">✓</button></div>
+        <div class="prline" id="pr-${i}-${j}">${prLine(e, x)}</div>`;
     });
     h += `<div class="row"><button class="ghost small" data-a="addSet" data-e="${i}">+ Set</button>${e.sets.length > 1 ? `<button class="ghost small" data-a="rmSet" data-e="${i}">− Set</button>` : ''}</div></div>`;
   });
@@ -1435,7 +1487,8 @@ function viewSession(){
   h += `<p class="tiny">Enter the weight and reps, then tap ✓ to log the set. Tapping ✓ on an empty set copies last time's numbers. Everything saves as you go${syncOn() ? ' and syncs to your Google Sheet' : ''}.</p>
     <div class="card"><div class="grid2"><div><label class="f">How long? (min, optional)</label><input inputmode="numeric" value="${esc(s.mins || '')}" data-i="sessmeta" data-f="mins" placeholder="e.g. 50"></div>
       <div><label class="f">Calories (optional)</label><input inputmode="numeric" value="${esc(s.kcalIn || '')}" data-i="sessmeta" data-f="kcalIn" placeholder="from watch"></div></div>
-      <p class="tiny">Leave calories blank for an estimate based on your minutes (or sets) and weight.</p></div>
+      <label class="f mt">Effort</label><select data-c="sesseff">${Object.entries(EFFORT).map(([v, x]) => `<option value="${v}" ${(s.effort || 'mod') === v ? 'selected' : ''}>${x.n}</option>`).join('')}</select>
+      <p class="tiny">Calibrated for Technogym machines: enter the number on the weight stack, in lb. Leave calories blank for an estimate from your minutes (or sets), effort and body weight.</p></div>
     <button class="block" data-a="finish">Save workout</button>
     <button class="danger block mt" data-a="discard">Discard workout</button>`;
   return h;
@@ -1664,14 +1717,15 @@ const A = {
     ui.photo = null; ui.photoNote = ''; toast(`Logged ${p.name}: ${r0(t[0])} kcal`);
   },
   mbRm(t){ mb().rows.splice(+t.dataset.r, 1); },
-  mbClear(){ S.mb = mbFromRecipe('', mb().slot); },
+  mbClear(){ S.mb = mbFromRecipe('', mb().slot); ui.photo = null; },
   mbLog(){
     const m = mb(), r = rec(m.rid), {t} = mbTotals();
     const rows = m.rows.filter(x => toGrams(x.k, x.amt, x.unit) > 0);
     if (!rows.length) return toast('Enter the amount of at least one ingredient'), false;
-    const items = rows.map(x => ({k:x.k, amt:x.amt, unit:x.unit, g:Math.round(toGrams(x.k, x.amt, x.unit))}));
-    const e = {slot:m.slot, rid:m.rid || '', name:r ? r.name : (rows.length === 1 ? mealName(rows[0].k) : 'Custom meal'), kcal:r0(t[0]), protein:r0(t[1]), carbs:r0(t[2]), fat:r0(t[3]), items};
-    if (m.rid) { S.lastG = S.lastG || {}; rows.forEach(x => { if (!isMeat(x.k)) S.lastG[m.rid + '|' + x.k] = {amt:x.amt, unit:x.unit}; }); }
+    const items = rows.map(x => ({k:x.k || null, n:x.k ? undefined : x.n, nu:x.k ? undefined : x.nu, amt:x.amt, unit:x.unit, g:Math.round(toGrams(x.k, x.amt, x.unit))}));
+    const e = {slot:m.slot, rid:m.rid || '', name:m.name || (r ? r.name : (rows.length === 1 ? rowName(rows[0]) : 'Custom meal')), kcal:r0(t[0]), protein:r0(t[1]), carbs:r0(t[2]), fat:r0(t[3]), items, photo:!!m.photo || undefined};
+    if (m.rid && !m.photo) { S.lastG = S.lastG || {}; rows.forEach(x => { if (x.k && !isMeat(x.k)) S.lastG[m.rid + '|' + x.k] = {amt:x.amt, unit:x.unit}; }); }
+    ui.photo = null;
     if (m.editId) { const l = ensureLog(ui.date), old = l.entries.find(x => x.id === m.editId); if (old) Object.assign(old, e); toast('Meal updated'); }
     else { logEntry(ui.date, e); toast(`Logged ${e.name}: ${e.kcal} kcal, ${e.protein} g protein`); }
     const next = {b:'l', l:'d', d:'s', s:'s'}[m.slot];
@@ -1679,7 +1733,7 @@ const A = {
   },
   editEntry(t){
     const e = getLog(ui.date).entries.find(x => x.id === t.dataset.id); if (!e || !e.items) return false;
-    S.mb = {slot:e.slot || defaultSlot(), rid:e.rid || '', editId:e.id, rows:e.items.map(x => ({k:x.k, amt:x.amt, unit:x.unit, meat:isMeat(x.k)}))};
+    S.mb = {slot:e.slot || defaultSlot(), rid:e.rid || '', editId:e.id, name:e.photo ? e.name : '', photo:e.photo, rows:e.items.map(x => ({k:x.k, n:x.n, nu:x.nu, amt:x.amt, unit:x.unit, meat:x.k ? isMeat(x.k) : false}))};
     window.scrollTo(0, 0);
   },
   logRecipeNow(t){ S.mb = mbFromRecipe(t.dataset.id, defaultSlot()); ui.tab = 'today'; ui.date = dateKey(); window.scrollTo(0, 0); },
@@ -1797,11 +1851,12 @@ const A = {
   finish(){
     const s = S.active, st = sessStats(s);
     if (!st.sets && !st.cardioMin) return toast('Check off at least one set first'), false;
-    const ex = s.ex.map(e => ({id:e.id, name:e.name, type:e.type, sets:e.sets.filter(x => x.done)})).filter(e => e.sets.length);
-    S.history.unshift(finalizeHist({id:s.id, kind:'lift', dayId:s.dayId, dayName:s.dayName, date:dateKey(new Date(s.start)), start:s.start, mins:s.mins || '', kcalIn:s.kcalIn || '', ex, sets:st.sets, vol:st.vol}));
+    const prs = [];
+    const ex = s.ex.map(e => ({id:e.id, name:e.name, type:e.type, sets:e.sets.filter(x => x.done).map(x => { const p = prCheck(e, x, s.id); if (p) { const q = prs.find(q => q.name === e.name), c = {name:e.name, w:x.w, r:x.r, kind:p.kind}; if (!q) prs.push(c); else if (+x.w > +q.w || (+x.w === +q.w && +x.r > +q.r)) Object.assign(q, c); } return p ? {...x, pr:p.kind} : x; })})).filter(e => e.sets.length);
+    S.history.unshift(finalizeHist({id:s.id, kind:'lift', dayId:s.dayId, dayName:s.dayName, date:dateKey(new Date(s.start)), start:s.start, mins:s.mins || '', kcalIn:s.kcalIn || '', ex, sets:st.sets, vol:st.vol, effort:s.effort || 'mod'}));
     sortHistory();
     S.active = null; ui.wview = 'home'; window.scrollTo(0, 0);
-    toast(`Saved! ${pl(st.sets, 'set')} logged`);
+    toast(prs.length ? `Saved! New PR${prs.length > 1 ? 's' : ''}: ${prs.map(p => `${p.name} ${p.w} lb${p.kind === 'reps' ? ' × ' + p.r : ''}`).join(', ')}` : `Saved! ${pl(st.sets, 'set')} logged`);
   },
   discard(){ if (!confirm('Discard this workout? Nothing will be saved.')) return false; S.active = null; ui.wview = 'home'; },
   toggleHist(t, e){ if (e.target.closest('button')) return false; ui.histOpen[t.dataset.id] = !ui.histOpen[t.dataset.id]; },
@@ -1853,7 +1908,7 @@ document.addEventListener('click', e => {
 
 document.addEventListener('input', e => {
   const t = e.target, k = t.dataset.i; if (!k) return;
-  if (k === 'set' && S.active) { S.active.ex[+t.dataset.e].sets[+t.dataset.s][t.dataset.f] = t.value; save(); updateSessStats(); }
+  if (k === 'set' && S.active) { const e = S.active.ex[+t.dataset.e], st = e.sets[+t.dataset.s]; st[t.dataset.f] = t.value; save(); updateSessStats(); const pl_ = document.getElementById(`pr-${t.dataset.e}-${t.dataset.s}`); if (pl_) pl_.innerHTML = prLine(e, st); }
   else if (k === 'draft') ui.draft[t.dataset.f] = t.value;
   else if (k === 'dIng') { const row = ui.draft.ing[+t.dataset.r]; row[t.dataset.f] = t.value; const key = findKey(t.value); if (key && t.dataset.f === 'n') { row.s = catInfo(key).s; const sel = t.parentNode.querySelector('select'); if (sel) sel.value = row.s; } }
   else if (k === 'mbrow') { const i = +t.dataset.r, row = mb().rows[i]; row.amt = t.value; saveLocal(); const {m} = rowCalc(row); const el = document.getElementById('mbr-' + i); if (el) el.textContent = t.value ? macroLine(m) : 'enter amount'; const tot = $('#mbTot'); if (tot) tot.innerHTML = mbTotalsHTML(); }
@@ -1864,6 +1919,7 @@ document.addEventListener('input', e => {
   else if (k === 'sessmeta' && S.active) { S.active[t.dataset.f] = t.value; save(); }
   else if (k === 'photoNote') { ui.photoNote = t.value; }
   else if (k === 'phname') { ui.photo.name = t.value; }
+  else if (k === 'mbname') { mb().name = t.value; saveLocal(); }
   else if (k === 'ph') { const i = +t.dataset.r; ui.photo.items[i].g = t.value; const el = document.getElementById('ph-' + i); if (el) el.textContent = macroLine(photoItemMacros(ui.photo.items[i])); const tot = $('#phTot'); if (tot) tot.innerHTML = photoTotalsHTML(); }
   else if (k === 'cw') { ui.cw[t.dataset.id] = t.value; const o = document.getElementById('cw-' + t.dataset.id), w = parseFloat(t.value) || 0; if (o) o.innerHTML = w ? cwText(rec(t.dataset.id), +t.dataset.n, w) : ''; }
 });
@@ -1884,7 +1940,9 @@ document.addEventListener('change', e => {
     render(); return;
   }
   if (k === 'phslot') { ui.photo.slot = t.value; return; }
-  if (k === 'mb') { const m = mb(); if (t.dataset.f === 'rid') S.mb = Object.assign(mbFromRecipe(t.value, m.slot), {editId:m.editId}); else m.slot = t.value; }
+  if (k === 'sesseff' && S.active) { S.active.effort = t.value; save(); return; }
+  if (k === 'hdeff' && ui.hd) { ui.hd.effort = t.value; return; }
+  if (k === 'mb') { const m = mb(); if (t.dataset.f === 'rid') { S.mb = Object.assign(mbFromRecipe(t.value, m.slot), {editId:m.editId}); ui.photo = null; } else m.slot = t.value; }
   else if (k === 'mbrow') { mb().rows[+t.dataset.r].unit = t.value; }
   else if (k === 'mbadd') { if (t.value === '__new') { ui.tab = 'meals'; ui.meals = 'ingredients'; window.scrollTo(0, 0); } else if (t.value) mb().rows.push({k:t.value, amt:'', unit:SAUCES.has(t.value) && GPC[t.value] ? 'tbsp' : 'g', meat:isMeat(t.value)}); }
   else if (k === 'nutr') { const key = t.dataset.k, i = +t.dataset.x; S.nutr = S.nutr || {}; const cur = (nu(key) || [0, 0, 0, 0]).slice(); cur[i] = parseFloat(t.value) || 0; S.nutr[key] = cur; save(); return; }
