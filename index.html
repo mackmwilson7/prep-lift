@@ -262,6 +262,8 @@ nav button.on{color:var(--accent);background:var(--accent-soft)}
 .cv .bar{margin-top:4px}
 .cvm{font-size:12px;font-weight:800;color:var(--accent);margin-top:3px}.cvm.need{color:var(--warm)}
 .cvdays{width:auto;padding:4px 8px;font-size:13px}
+.qchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.qchips button{padding:6px 11px;font-size:12px}
 .phban img{width:72px;height:72px;object-fit:cover;border-radius:12px;flex:none}
 .phban{background:var(--accent-soft);border-radius:14px;padding:10px;margin-bottom:4px}
 .card.photo img{width:84px;height:84px;object-fit:cover;border-radius:14px;flex:none}
@@ -356,6 +358,7 @@ const CAT = {
   hummus:{n:'Hummus',s:'Dairy & deli',u:'tsp'},
   tzatziki:{n:'Tzatziki',s:'Dairy & deli',u:'tsp'},
   oliveoil:{n:'Olive oil',s:'Pantry',u:'tsp'},
+  butter:{n:'Butter',s:'Dairy & deli',u:'tsp'},
   blackbeans:{n:'Black beans (canned)',s:'Pantry',u:'tsp'},
   corn:{n:'Corn (frozen or canned)',s:'Frozen',u:'tsp'},
   bellpepper:{n:'Bell peppers',s:'Produce',u:'tsp'},
@@ -436,7 +439,7 @@ const HINT = {
 
 /* grams per cup (for scale weights; approximate) and grams per piece */
 const GPC = {chia:192, almondmilk:240, blueberries:148, maple:320, pb:256, rice:158, cucumber:130, tomatoes:149, redonion:160, hummus:240, tzatziki:240,
-  oliveoil:216, blackbeans:172, corn:150, bellpepper:149, salsa:260, buffalo:240, lettuce:47, carrots:110, soy:255, honey:340, sesameoil:218, sesameseeds:144,
+  oliveoil:216, butter:227, blackbeans:172, corn:150, bellpepper:149, salsa:260, buffalo:240, lettuce:47, carrots:110, soy:255, honey:340, sesameoil:218, sesameseeds:144,
   broccoli:88, hothoney:340, arugula:20, balsamic:255, quinoa:170, pinenuts:135, miso:275, edamame:155, cilantro:16, mayo:220, sriracha:270, ricevinegar:240};
 const GEACH = {banana:118, kale:20, garlic:3};
 function grams(k, q){
@@ -776,7 +779,7 @@ const NUTR = {
   almondmilk:[15,0.6,0.6,1.2], blueberries:[57,0.7,14.5,0.3], maple:[260,0,67,0.1], granola:[470,10,64,20], banana:[89,1.1,22.8,0.3],
   pb:[588,25,20,50], chicken:[165,31,0,3.6], turkey:[200,25.3,0,11], beef:[205,27,0,9.5], steak:[200,30,0,8], rice:[130,2.7,28.2,0.3],
   cucumber:[15,0.7,3.6,0.1], tomatoes:[18,0.9,3.9,0.2], redonion:[40,1.1,9.3,0.1], hummus:[166,7.9,14.3,9.6], tzatziki:[100,4,5,7],
-  oliveoil:[884,0,0,100], blackbeans:[114,7.5,20.5,0.3], corn:[81,2.6,19,1.2], bellpepper:[26,1,6,0.3], avocado:[160,2,8.5,14.7],
+  oliveoil:[884,0,0,100], butter:[717,0.9,0.1,81], blackbeans:[114,7.5,20.5,0.3], corn:[81,2.6,19,1.2], bellpepper:[26,1,6,0.3], avocado:[160,2,8.5,14.7],
   salsa:[36,1.5,7,0.2], wwtortilla:[290,9,46,7], flourtortilla:[312,8,52,8], buffalo:[60,0.5,2,5], lettuce:[17,1.2,3.3,0.3],
   carrots:[41,0.9,9.6,0.2], soy:[53,8.1,4.9,0.6], honey:[304,0.3,82,0], sesameoil:[884,0,0,100], sesameseeds:[573,17.7,23.5,49.7],
   ricenoodles:[108,1.8,24,0.2], broccoli:[34,2.8,6.6,0.4], sweetpotato:[90,2,20.7,0.2], hothoney:[300,0,80,0], kale:[35,2.9,4.4,1.5],
@@ -786,7 +789,7 @@ const NUTR = {
 };
 const NUTR_NAME = {ricenoodles:'Rice noodles (cooked)', quinoa:'Quinoa (cooked)'};
 NUTR.quinoa = [120, 4.4, 21.3, 1.9];
-const SAUCES = new Set(['oliveoil','sesameoil','soy','honey','maple','hothoney','buffalo','salsa','hummus','tzatziki','mayo','sriracha','ricevinegar','balsamic','miso','pb','chia','sesameseeds']);
+const SAUCES = new Set(['oliveoil','butter','sesameoil','soy','honey','maple','hothoney','buffalo','salsa','hummus','tzatziki','mayo','sriracha','ricevinegar','balsamic','miso','pb','chia','sesameseeds']);
 const nu = k => (S.nutr && S.nutr[k]) || (S.catalog[k] && S.catalog[k].nu) || NUTR[k] || null;
 const isMeat = k => catInfo(k).s === 'Meat';
 const meatName = k => (catInfo(k).dn || catInfo(k).n).replace(/ \(cooked\)$/, '').replace(/^Cooked /, '').toLowerCase();
@@ -833,9 +836,15 @@ function mbTotals(){
   return {t, missing};
 }
 function macroLine(m){ return m ? `${r0(m[0])} kcal · ${r0(m[1])}P · ${r0(m[2])}C · ${r0(m[3])}F` : 'no nutrition yet'; }
+function scaleLine(){
+  const m = mb(), sg = m.photo && ui.photo && ui.photo.scale;
+  if (!sg) return '';
+  const sum = Math.round(m.rows.reduce((a, x) => a + toGrams(x.k, x.amt, x.unit), 0)), off = Math.abs(sum - sg) > Math.max(15, sg * 0.08);
+  return `<p class="tiny" style="font-weight:700;color:var(${off ? '--warm' : '--accent'})">Scale read ${sg} g · your ingredients add up to ${sum} g${off ? '. Adjust the grams so they match.' : ' ✓'}</p>`;
+}
 function mbTotalsHTML(){
   const {t, missing} = mbTotals();
-  return `<div class="mbtot"><div><b>${r0(t[0])}</b><span>kcal</span></div><div><b>${r0(t[1])}g</b><span>protein</span></div><div><b>${r0(t[2])}g</b><span>carbs</span></div><div><b>${r0(t[3])}g</b><span>fat</span></div></div>
+  return `${scaleLine()}<div class="mbtot"><div><b>${r0(t[0])}</b><span>kcal</span></div><div><b>${r0(t[1])}g</b><span>protein</span></div><div><b>${r0(t[2])}g</b><span>carbs</span></div><div><b>${r0(t[3])}g</b><span>fat</span></div></div>
     ${missing ? `<p class="tiny" style="color:var(--warm)">${pl(missing, 'ingredient')} ${missing === 1 ? "doesn't" : "don't"} have nutrition info yet, so ${missing === 1 ? "it isn't" : "they aren't"} counted. Add it in Meals → Ingredients.</p>` : ''}`;
 }
 function ingredientOptions(){
@@ -847,11 +856,18 @@ function ingredientOptions(){
   });
   return h + `<option value="__new">New ingredient…</option>`;
 }
+function rowPill(row){
+  const p = (txt, cls) => ` <span class="pill ${cls}" style="font-size:10px">${txt}</span>`;
+  if (!row.k) return p('new', 'warm');
+  if (row.fromRecipe) return p('from your recipe', 'plain');
+  if (row.usual) return p('your usual', '') + (row.pg != null && String(row.pg) !== String(row.amt) ? `<span class="tiny" style="font-weight:400"> · photo guessed ${row.pg} g</span>` : '');
+  return '';
+}
 function viewBuilder(){
   const m = mb(), r = rec(m.rid);
   let rows = m.rows.map((row, i) => {
     const {m: mm} = rowCalc(row), units = row.k ? unitsForK(row.k) : ['g', 'oz'];
-    return `<div class="mbrow"><div class="grow"><div class="mbn">${esc(rowName(row))}${row.k ? '' : ' <span class="pill plain" style="font-size:10px">photo estimate</span>'}</div><div class="tiny" id="mbr-${i}">${row.amt ? macroLine(mm) : (row.meat ? '' : 'enter amount')}</div>
+    return `<div class="mbrow"><div class="grow"><div class="mbn">${esc(rowName(row))}${rowPill(row)}</div><div class="tiny" id="mbr-${i}">${row.amt ? macroLine(mm) : (row.meat ? '' : 'enter amount')}</div>
         ${row.meat ? `<div class="tiny" style="color:var(--accent);font-weight:700">Protein portion: ${portionG(row.k)} g ≈ ${mealProtein()} g protein</div>` : ''}</div>
       <input class="mbamt" inputmode="decimal" value="${esc(row.amt)}" placeholder="0" data-i="mbrow" data-r="${i}" data-f="amt">
       <select class="mbunit" data-c="mbrow" data-r="${i}" data-f="unit">${units.map(u => `<option ${u === row.unit ? 'selected' : ''}>${u}</option>`).join('')}</select>
@@ -863,11 +879,14 @@ function viewBuilder(){
       <select data-c="mb" data-f="rid">${recipeOptions(m.rid, 'Start from scratch')}</select></div>
     ${m.editId ? `<p class="tiny" style="color:var(--warm);font-weight:700">Editing a meal you already logged.</p>` : ''}
     <div class="mt">${rows || `<p class="sub" style="margin:4px 0">Pick a recipe to load its ingredients, or add ingredients one at a time.</p>`}</div>
+    ${m.rows.length ? `<div class="qchips"><button class="soft" data-a="mbQuick" data-k="oliveoil">+ 1 tbsp oil</button><button class="soft" data-a="mbQuick" data-k="butter">+ 1 tbsp butter</button><button class="soft" data-a="mbScale" data-f="0.5">Ate half</button><button class="soft" data-a="mbScale" data-f="1.25">Bigger portion +25%</button></div>` : ''}
+    ${m.rows.some(x => !x.k) ? `<p class="tiny" style="color:var(--warm)">Foods marked <b>new</b> are saved to your ingredients (with the estimated nutrition) when you log this meal, so you can pick them next time.</p>` : ''}
     <select class="mt" data-c="mbadd">${ingredientOptions()}</select>
     <div id="mbTot">${mbTotalsHTML()}</div>
     <div class="grid2 mt"><button class="ghost" data-a="mbClear">Clear</button><button data-a="mbLog">${m.editId ? 'Save changes' : 'Log meal'}</button></div>
     <p class="tiny">Weigh each ingredient in grams. Sauces and oils can be entered in tbsp or tsp. ${r && !m.photo ? 'The app remembers your amounts for this recipe next time.' : ''}</p>
-    ${m.photo ? '' : `<input class="mt" id="photoNote" placeholder="Snapping a photo? Add a hint (optional), e.g. Chipotle, no rice" value="${esc(ui.photoNote || '')}" data-i="photoNote">`}
+    ${m.photo ? '' : `<input class="mt" id="photoNote" placeholder="Snapping a photo? Add a hint (optional), e.g. NY strip, roasted in butter" value="${esc(ui.photoNote || '')}" data-i="photoNote">
+    <p class="tiny"><b>Most accurate photo:</b> put the empty plate on your scale and zero it, add your food, then take the photo with the scale's number showing. Eating out? Name the restaurant in the hint.</p>`}
     ${syncOn() ? '' : '<p class="tiny">Photo estimates need Google Sheets sync and a Gemini key (see Me).</p>'}
   </div>`;
 }
@@ -902,8 +921,9 @@ function viewToday(){
     </div>
     <div class="tiny" style="margin-top:10px">${fmtN(dd.kcal)} of ${fmtN(t.cal)} kcal eaten${dd.burned ? ` · burned ~${fmtN(dd.burned)} in workouts` : ''}</div>
   </div>
-  <div class="row between" style="margin:26px 2px 10px"><h2 style="margin:0">Log a meal</h2><button class="small soft" data-a="photoPick">Snap a photo</button></div>
-  <input type="file" id="photoIn" accept="image/*" class="hidden">
+  <div class="row between" style="margin:26px 2px 10px"><h2 style="margin:0">Log a meal</h2><div class="row" style="gap:6px"><button class="small ghost" data-a="labelPick">Scan label</button><button class="small soft" data-a="photoPick">Snap a photo</button></div></div>
+  <input type="file" id="photoIn" accept="image/*" class="hidden"><input type="file" id="labelIn" accept="image/*" class="hidden">
+  ${labelCard()}
   ${photoPanel()}
   ${viewBuilder()}
   <h2>Ate out or something quick</h2>
@@ -1039,7 +1059,10 @@ function viewRecipes(){
 function viewIngredients(){
   const all = Object.keys(Object.assign({}, CAT, S.catalog)).filter(k => catInfo(k).u !== 'taste' || nu(k) || S.catalog[k]);
   let h = `<p class="sub" style="margin-top:0">Nutrition per 100 g, as you'd weigh it in your bowl (meat, rice, noodles and quinoa cooked). These are typical values. For exact numbers, copy them from the package label.</p>
+    ${labelCard()}
     <div class="card"><h3>Add an ingredient</h3>
+      <button class="block soft mt" data-a="labelPick">Scan a nutrition label</button><input type="file" id="labelIn" accept="image/*" class="hidden">
+      <p class="tiny" style="text-align:center;margin:8px 0 0">or type it in</p>
       <input class="mt" id="niName" placeholder="Name, e.g. Feta cheese">
       <select class="mt" id="niSec">${SECTIONS.map(s => `<option>${s}</option>`).join('')}</select>
       <div class="nugrid mt"><input id="niK" inputmode="decimal" placeholder="kcal"><input id="niP" inputmode="decimal" placeholder="Protein"><input id="niC" inputmode="decimal" placeholder="Carbs"><input id="niF" inputmode="decimal" placeholder="Fat"></div>
@@ -1051,7 +1074,7 @@ function viewIngredients(){
     h += `<h2>${sec}</h2><div class="card" style="padding:4px 16px"><div class="nuhead"><span>Per 100 g</span><span>kcal</span><span>P</span><span>C</span><span>F</span></div>`;
     ks.forEach(k => {
       const n = nu(k) || ['', '', '', ''], custom = S.nutr && S.nutr[k];
-      h += `<div class="nurow"><span class="nn">${esc(mealName(k))}${!nu(k) ? ' <span class="pill warm" style="font-size:10px">needs info</span>' : custom ? ' <span class="pill" style="font-size:10px">edited</span>' : ''}</span>
+      h += `<div class="nurow"><span class="nn">${esc(mealName(k))}${!nu(k) ? ' <span class="pill warm" style="font-size:10px">needs info</span>' : catInfo(k).src === 'photo' ? ' <span class="pill warm" style="font-size:10px">from photo</span>' : catInfo(k).src === 'label' ? ' <span class="pill" style="font-size:10px">from label</span>' : custom ? ' <span class="pill" style="font-size:10px">edited</span>' : ''}</span>
         ${[0, 1, 2, 3].map(i => `<input inputmode="decimal" value="${n[i] === '' ? '' : n[i]}" data-c="nutr" data-k="${esc(k)}" data-x="${i}">`).join('')}</div>`;
     });
     h += `</div>`;
@@ -1244,7 +1267,7 @@ function syncCard(){
   </div>`;
 }
 
-const SYNC_SCRIPT = "/**\n * Prep & Lift \u2192 Google Sheets sync + photo macros (version 3)\n * 1. Change SECRET below to your own password (letters and numbers, no spaces).\n * 2. Deploy \u2192 New deployment \u2192 type \"Web app\" \u2192 Execute as \"Me\" \u2192 Who has access \"Anyone\" \u2192 Deploy.\n * 3. Copy the Web app URL and paste it, with the same SECRET, into the app (Me \u2192 Google Sheets sync).\n * Photo macros: paste a free Gemini API key from aistudio.google.com/apikey into GEMINI_KEY below.\n * After editing, redeploy: Deploy \u2192 Manage deployments \u2192 pencil \u2192 Version: New version \u2192 Deploy.\n */\nconst SECRET = 'CHANGE-ME';\nconst GEMINI_KEY = 'PASTE-GEMINI-KEY-HERE';\n\nfunction doGet(e) {\n  if (!e || !e.parameter || e.parameter.key !== SECRET) return json_({error: 'Wrong key'});\n  return json_({state: readState_()});\n}\n\nfunction doPost(e) {\n  let body;\n  try { body = JSON.parse(e.postData.contents); } catch (err) { return json_({error: 'Bad data'}); }\n  if (body.key !== SECRET) return json_({error: 'Wrong key'});\n  if (body.action === 'photo') return json_(analyzePhoto_(body.image, body.note || '', body.catalog || [], body.recipes || []));\n  const lock = LockService.getScriptLock();\n  lock.waitLock(20000);\n  try {\n    const cur = readState_();\n    if (cur && body.force !== true && (cur.updatedAt || 0) > (body.state.updatedAt || 0)) return json_({stale: true, state: cur});\n    writeTables_(body.state);\n    writeState_(body.state);\n    return json_({ok: true, savedAt: Date.now()});\n  } finally {\n    lock.releaseLock();\n  }\n}\n\nfunction json_(o) {\n  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);\n}\nfunction sheet_(name) {\n  const ss = SpreadsheetApp.getActiveSpreadsheet();\n  return ss.getSheetByName(name) || ss.insertSheet(name);\n}\n\n// The app's full data is stored as text in a hidden \"_data\" sheet (split into pieces, each starting with \"~\").\nfunction readState_() {\n  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('_data');\n  if (!sh || sh.getLastRow() < 1) return null;\n  const txt = sh.getRange(1, 1, sh.getLastRow(), 1).getValues().map(r => String(r[0]).slice(1)).join('');\n  return txt ? JSON.parse(txt) : null;\n}\nfunction writeState_(st) {\n  const sh = sheet_('_data');\n  sh.clear();\n  const s = JSON.stringify(st), rows = [];\n  for (let i = 0; i < s.length; i += 40000) rows.push(['~' + s.slice(i, i + 40000)]);\n  sh.getRange(1, 1, rows.length, 1).setValues(rows);\n  if (!sh.isSheetHidden() && SpreadsheetApp.getActiveSpreadsheet().getSheets().length > 1) sh.hideSheet();\n}\n\n// Readable tabs you can look at, chart, or download as Excel.\nfunction writeTables_(st) {\n  const put = (name, header, data) => {\n    const sh = sheet_(name);\n    sh.clear();\n    const all = [header].concat(data);\n    sh.getRange(1, 1, all.length, header.length).setValues(all);\n    sh.getRange(1, 1, 1, header.length).setFontWeight('bold');\n    sh.setFrozenRows(1);\n  };\n  const num = v => { const n = parseFloat(v); return isNaN(n) ? (v == null ? '' : String(v)) : n; };\n  const w = [];\n  (st.history || []).forEach(h => (h.ex || []).forEach(e => (e.sets || []).forEach((s, i) => w.push([h.date, h.dayName, e.name, i + 1, num(s.w), num(s.r)]))));\n  put('Workouts', ['Date', 'Workout', 'Exercise', 'Set', 'Weight (lb)', 'Reps / sec / min'], w);\n  const slots = {b: 'Breakfast', l: 'Lunch', d: 'Dinner', s: 'Snack'}, m = [], d = [];\n  Object.keys(st.logs || {}).sort().reverse().forEach(day => {\n    const t = [0, 0, 0, 0];\n    (st.logs[day].entries || []).forEach(x => {\n      const v = [+x.kcal || 0, +x.protein || 0, +x.carbs || 0, +x.fat || 0];\n      v.forEach((n, i) => t[i] += n);\n      m.push([day, slots[x.slot] || '', x.name || ''].concat(v.map(n => Math.round(n))));\n    });\n    d.push([day].concat(t.map(n => Math.round(n))));\n  });\n  put('Meals', ['Date', 'Meal', 'What', 'Calories', 'Protein (g)', 'Carbs (g)', 'Fat (g)'], m);\n  put('Daily totals', ['Date', 'Calories', 'Protein (g)', 'Carbs (g)', 'Fat (g)'], d);\n  const acts = (st.history || []).filter(h => h.kind === 'class' || h.kind === 'cardio' || h.mins || h.kcal)\n    .map(h => [h.date, h.kind === 'class' ? 'Class' : h.kind === 'cardio' ? 'Cardio' : 'Lifting', h.dayName || '', num(h.mins), Math.round(+h.kcal || 0), num(h.dist), num(h.hr)]);\n  put('Activities', ['Date', 'Type', 'What', 'Minutes', 'Calories', 'Distance (mi)', 'Avg heart rate'], acts);\n  put('Weight', ['Date', 'Weight (lb)'], (st.weights || []).slice().sort((a, b) => a.date < b.date ? 1 : -1).map(x => [x.date, x.lb]));\n}\n\n\n// ---------- Photo \u2192 macros with Google Gemini ----------\nfunction analyzePhoto_(image, note, catalog, recipes) {\n  if (!GEMINI_KEY || GEMINI_KEY.indexOf('PASTE') === 0) return {error: 'Add your Gemini API key to the script first'};\n  if (!image) return {error: 'No photo received'};\n  const ingList = catalog.map(c => c.k + ': ' + c.name).join('\\n');\n  const recList = recipes.map(r => r.id + ': ' + r.name + ' (' + r.keys.join(', ') + ')').join('\\n');\n  const prompt = 'You estimate what is in a meal photo so the person can log it. ' +\n    (note ? 'The person says: \"' + String(note).replace(/\"/g, \"'\") + '\". Use that. ' : '') +\n    'List each ingredient you can see or reasonably infer (include oils, dressings and sauces) with an estimated weight in grams. ' +\n    'Weigh meat, rice, noodles and quinoa as cooked. ' +\n    (ingList ? 'Whenever a food matches one of the person\\'s known ingredients below, use that ingredient\\'s key and do not give nutrition for it.\\nKnown ingredients (key: name):\\n' + ingList + '\\n' : '') +\n    (recList ? 'If the meal looks like one of the person\\'s recipes below, set recipeId to its id (otherwise null).\\nRecipes (id: name (ingredient keys)):\\n' + recList + '\\n' : '') +\n    'For a food that is not in the known list, set key to null and estimate its nutrition per 100 g. ' +\n    'Reply with JSON only, in this shape: {\"name\": \"short meal name\", \"recipeId\": null, \"items\": [{\"key\": \"chicken\", \"name\": \"Chicken breast\", \"grams\": 120, \"per100\": null}, ' +\n    '{\"key\": null, \"name\": \"Flour tortilla chips\", \"grams\": 30, \"per100\": {\"kcal\": 500, \"protein\": 7, \"carbs\": 63, \"fat\": 25}}], ' +\n    '\"confidence\": \"low\" or \"medium\" or \"high\", \"notes\": \"one short sentence about what could make this estimate off\"}. Use single numbers, not ranges.';\n  const payload = {contents: [{parts: [{inline_data: {mime_type: 'image/jpeg', data: image}}, {text: prompt}]}],\n                   generationConfig: {responseMimeType: 'application/json', temperature: 0.2}};\n  for (let attempt = 0; attempt < 2; attempt++) {\n    const model = pickModel_(attempt > 0);\n    const res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', {\n      method: 'post', contentType: 'application/json', headers: {'x-goog-api-key': GEMINI_KEY},\n      payload: JSON.stringify(payload), muteHttpExceptions: true});\n    const code = res.getResponseCode(), out = JSON.parse(res.getContentText() || '{}');\n    if (code === 404 && attempt === 0) continue;   // model name changed: pick again\n    if (code === 429) return {error: 'Gemini daily free limit reached. Try again later.'};\n    if (code !== 200) return {error: 'Gemini error ' + code + ': ' + ((out.error && out.error.message) || 'unknown')};\n    const text = ((((out.candidates || [])[0] || {}).content || {}).parts || []).map(p => p.text || '').join('');\n    try { return {ok: true, meal: JSON.parse(text.replace(/^```(json)?|```$/g, '').trim()), model: model}; }\n    catch (e) { return {error: 'Could not read the estimate. Try another photo.'}; }\n  }\n  return {error: 'No Gemini model available'};\n}\n\n// Finds a current \"Flash\" model so the script keeps working when Google renames models.\nfunction pickModel_(refresh) {\n  const props = PropertiesService.getScriptProperties();\n  if (!refresh && props.getProperty('MODEL')) return props.getProperty('MODEL');\n  let pick = 'gemini-flash-latest';\n  try {\n    const res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', {headers: {'x-goog-api-key': GEMINI_KEY}, muteHttpExceptions: true});\n    const models = (JSON.parse(res.getContentText()).models || [])\n      .filter(m => (m.supportedGenerationMethods || []).indexOf('generateContent') >= 0)\n      .map(m => m.name.replace('models/', ''))\n      .filter(n => /flash/.test(n) && !/lite|image|tts|live|audio|embed|exp|preview/.test(n));\n    if (models.indexOf('gemini-flash-latest') >= 0) pick = 'gemini-flash-latest';\n    else if (models.length) {\n      const ver = n => parseFloat((n.match(/gemini-(\\d+(\\.\\d+)?)/) || [0, 0])[1]);\n      models.sort((a, b) => ver(b) - ver(a) || a.length - b.length);\n      pick = models[0];\n    }\n  } catch (e) {}\n  props.setProperty('MODEL', pick);\n  return pick;\n}\n";
+const SYNC_SCRIPT = "/**\n * Prep & Lift → Google Sheets sync + photo macros (version 4)\n * 1. Change SECRET below to your own password (letters and numbers, no spaces).\n * 2. Deploy → New deployment → type \"Web app\" → Execute as \"Me\" → Who has access \"Anyone\" → Deploy.\n * 3. Copy the Web app URL and paste it, with the same SECRET, into the app (Me → Google Sheets sync).\n * Photo macros: paste a free Gemini API key from aistudio.google.com/apikey into GEMINI_KEY below.\n * After editing, redeploy: Deploy → Manage deployments → pencil → Version: New version → Deploy.\n */\nconst SECRET = 'CHANGE-ME';\nconst GEMINI_KEY = 'PASTE-GEMINI-KEY-HERE';\n\nfunction doGet(e) {\n  if (!e || !e.parameter || e.parameter.key !== SECRET) return json_({error: 'Wrong key'});\n  return json_({state: readState_()});\n}\n\nfunction doPost(e) {\n  let body;\n  try { body = JSON.parse(e.postData.contents); } catch (err) { return json_({error: 'Bad data'}); }\n  if (body.key !== SECRET) return json_({error: 'Wrong key'});\n  if (body.action === 'photo') return json_(analyzePhoto_(body.image, body.note || '', body.catalog || [], body.recipes || []));\n  if (body.action === 'label') return json_(readLabel_(body.image));\n  if (body.action) return json_({error: 'Unknown action', v: 4});\n  if (!body.state) return json_({error: 'No data'});\n  const lock = LockService.getScriptLock();\n  lock.waitLock(20000);\n  try {\n    const cur = readState_();\n    if (cur && body.force !== true && (cur.updatedAt || 0) > (body.state.updatedAt || 0)) return json_({stale: true, state: cur});\n    writeTables_(body.state);\n    writeState_(body.state);\n    return json_({ok: true, savedAt: Date.now()});\n  } finally {\n    lock.releaseLock();\n  }\n}\n\nfunction json_(o) {\n  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);\n}\nfunction sheet_(name) {\n  const ss = SpreadsheetApp.getActiveSpreadsheet();\n  return ss.getSheetByName(name) || ss.insertSheet(name);\n}\n\n// The app's full data is stored as text in a hidden \"_data\" sheet (split into pieces, each starting with \"~\").\nfunction readState_() {\n  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('_data');\n  if (!sh || sh.getLastRow() < 1) return null;\n  const txt = sh.getRange(1, 1, sh.getLastRow(), 1).getValues().map(r => String(r[0]).slice(1)).join('');\n  return txt ? JSON.parse(txt) : null;\n}\nfunction writeState_(st) {\n  const sh = sheet_('_data');\n  sh.clear();\n  const s = JSON.stringify(st), rows = [];\n  for (let i = 0; i < s.length; i += 40000) rows.push(['~' + s.slice(i, i + 40000)]);\n  sh.getRange(1, 1, rows.length, 1).setValues(rows);\n  if (!sh.isSheetHidden() && SpreadsheetApp.getActiveSpreadsheet().getSheets().length > 1) sh.hideSheet();\n}\n\n// Readable tabs you can look at, chart, or download as Excel.\nfunction writeTables_(st) {\n  const put = (name, header, data) => {\n    const sh = sheet_(name);\n    sh.clear();\n    const all = [header].concat(data);\n    sh.getRange(1, 1, all.length, header.length).setValues(all);\n    sh.getRange(1, 1, 1, header.length).setFontWeight('bold');\n    sh.setFrozenRows(1);\n  };\n  const num = v => { const n = parseFloat(v); return isNaN(n) ? (v == null ? '' : String(v)) : n; };\n  const w = [];\n  (st.history || []).forEach(h => (h.ex || []).forEach(e => (e.sets || []).forEach((s, i) => w.push([h.date, h.dayName, e.name, i + 1, num(s.w), num(s.r)]))));\n  put('Workouts', ['Date', 'Workout', 'Exercise', 'Set', 'Weight (lb)', 'Reps / sec / min'], w);\n  const slots = {b: 'Breakfast', l: 'Lunch', d: 'Dinner', s: 'Snack'}, m = [], d = [];\n  Object.keys(st.logs || {}).sort().reverse().forEach(day => {\n    const t = [0, 0, 0, 0];\n    (st.logs[day].entries || []).forEach(x => {\n      const v = [+x.kcal || 0, +x.protein || 0, +x.carbs || 0, +x.fat || 0];\n      v.forEach((n, i) => t[i] += n);\n      m.push([day, slots[x.slot] || '', x.name || ''].concat(v.map(n => Math.round(n))));\n    });\n    d.push([day].concat(t.map(n => Math.round(n))));\n  });\n  put('Meals', ['Date', 'Meal', 'What', 'Calories', 'Protein (g)', 'Carbs (g)', 'Fat (g)'], m);\n  put('Daily totals', ['Date', 'Calories', 'Protein (g)', 'Carbs (g)', 'Fat (g)'], d);\n  const acts = (st.history || []).filter(h => h.kind === 'class' || h.kind === 'cardio' || h.mins || h.kcal)\n    .map(h => [h.date, h.kind === 'class' ? 'Class' : h.kind === 'cardio' ? 'Cardio' : 'Lifting', h.dayName || '', num(h.mins), Math.round(+h.kcal || 0), num(h.dist), num(h.hr)]);\n  put('Activities', ['Date', 'Type', 'What', 'Minutes', 'Calories', 'Distance (mi)', 'Avg heart rate'], acts);\n  put('Weight', ['Date', 'Weight (lb)'], (st.weights || []).slice().sort((a, b) => a.date < b.date ? 1 : -1).map(x => [x.date, x.lb]));\n}\n\n\n// ---------- Photo → macros with Google Gemini ----------\nconst SECTIONS_ = ['Produce', 'Meat', 'Dairy & deli', 'Bakery', 'Frozen', 'Pantry', 'Spices & sauces', 'Other'];\n\nfunction analyzePhoto_(image, note, catalog, recipes) {\n  if (!GEMINI_KEY || GEMINI_KEY.indexOf('PASTE') === 0) return {error: 'Add your Gemini API key to the script first'};\n  if (!image) return {error: 'No photo received'};\n  const ingList = catalog.map(c => c.k + ': ' + c.name).join('\\n');\n  const recList = recipes.map(r => r.id + ': ' + r.name + ' (' + r.keys.join(', ') + ')').join('\\n');\n  const prompt = 'You estimate what is in a meal photo so the person can log it. Be as accurate as you can about weights. ' +\n    (note ? 'The person says: \"' + String(note).replace(/\"/g, \"'\") + '\". Trust that over what you see. ' : '') +\n    'List each ingredient you can see or reasonably infer (include cooking oil, butter, dressings and sauces, which are easy to miss) with an estimated weight in grams. ' +\n    'Weigh meat, rice, noodles and quinoa as cooked. Judge portions from the plate or bowl size, utensils and hands, and look at how deep or tall the food is, not just its top surface. ' +\n    'KITCHEN SCALE: if a kitchen scale display is visible, read the number and put it in \"scaleGrams\" in grams (convert oz or lb). The person zeroes the scale with the empty plate, so the reading is the food only. ' +\n    'When you have a scale reading, make the item grams add up to it. If there is no readable scale, set \"scaleGrams\" to null. Never list the plate or scale as food. ' +\n    'If the meal is from a restaurant or chain you recognize (from the hint, packaging or look), use that place\\'s published nutrition and standard portions. ' +\n    (ingList ? 'The person\\'s known ingredients are below. Use a known key ONLY when it is the same food: a different cut of meat (for example NY strip or ribeye vs lean sirloin), a different fat level, a different product or a different way of cooking (fried vs plain) is a NEW food. ' +\n      'Known ingredients (key: name):\\n' + ingList + '\\n' : '') +\n    (recList ? 'If the meal is clearly one of the person\\'s recipes below, set recipeId to its id (otherwise null).\\nRecipes (id: name (ingredient keys)):\\n' + recList + '\\n' : '') +\n    'For a new food, set key to null, give a specific name a person would recognize (e.g. \"NY strip steak\", \"Roasted asparagus\"), estimate its nutrition per 100 g as weighed on the plate, ' +\n    'set \"section\" to one of: ' + SECTIONS_.join(', ') + ', and set \"protein\": true if it is the main protein of the meal (meat, fish, tofu, eggs). ' +\n    'Reply with JSON only, in this shape: {\"name\": \"short meal name\", \"recipeId\": null, \"scaleGrams\": null, \"items\": [{\"key\": \"chicken\", \"name\": \"Chicken breast\", \"grams\": 120, \"per100\": null}, ' +\n    '{\"key\": null, \"name\": \"NY strip steak\", \"grams\": 140, \"per100\": {\"kcal\": 250, \"protein\": 26, \"carbs\": 0, \"fat\": 16}, \"section\": \"Meat\", \"protein\": true}], ' +\n    '\"confidence\": \"low\" or \"medium\" or \"high\", \"notes\": \"one short sentence about what could make this estimate off\"}. Use single numbers, not ranges.';\n  const r = gemini_(image, prompt);\n  if (r.error) return r;\n  return {ok: true, v: 4, meal: r.json, model: r.model};\n}\n\n// Reads a Nutrition Facts label and returns nutrition per 100 g.\nfunction readLabel_(image) {\n  if (!GEMINI_KEY || GEMINI_KEY.indexOf('PASTE') === 0) return {error: 'Add your Gemini API key to the script first'};\n  if (!image) return {error: 'No photo received'};\n  const prompt = 'This is a photo of a food package. Read its Nutrition Facts label exactly as printed; do not estimate if the numbers are readable. ' +\n    'Reply with JSON only: {\"found\": true, \"name\": \"product name a person would recognize, with brand if visible, e.g. Fage Total 0% Greek yogurt\", ' +\n    '\"servingG\": serving size in grams (if it is only given in ml, estimate grams), \"serving\": \"serving size as printed\", ' +\n    '\"perServing\": {\"kcal\": 0, \"protein\": 0, \"carbs\": 0, \"fat\": 0}, \"section\": one of ' + SECTIONS_.join(', ') + ', \"notes\": \"anything unclear, or empty\"}. ' +\n    'Use total carbohydrate and total fat. If no nutrition label is readable, reply {\"found\": false, \"notes\": \"what to retake\"}.';\n  const r = gemini_(image, prompt);\n  if (r.error) return r;\n  const j = r.json || {}, g = +j.servingG || 0, ps = j.perServing || {};\n  if (!j.found || !g) return {error: (j.notes ? j.notes + ' ' : '') + 'Try again with the Nutrition Facts panel flat, in focus and filling the photo.', v: 4};\n  const per100 = {};\n  ['kcal', 'protein', 'carbs', 'fat'].forEach(k => per100[k] = Math.round((+ps[k] || 0) / g * 1000) / 10);\n  return {ok: true, v: 4, label: {name: j.name || 'Packaged food', servingG: g, serving: j.serving || '', perServing: ps, per100: per100,\n    section: SECTIONS_.indexOf(j.section) >= 0 ? j.section : 'Other', notes: j.notes || ''}};\n}\n\nfunction gemini_(image, prompt) {\n  const payload = {contents: [{parts: [{inline_data: {mime_type: 'image/jpeg', data: image}}, {text: prompt}]}],\n                   generationConfig: {responseMimeType: 'application/json', temperature: 0.1}};\n  for (let attempt = 0; attempt < 2; attempt++) {\n    const model = pickModel_(attempt > 0);\n    const res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', {\n      method: 'post', contentType: 'application/json', headers: {'x-goog-api-key': GEMINI_KEY},\n      payload: JSON.stringify(payload), muteHttpExceptions: true});\n    const code = res.getResponseCode(), out = JSON.parse(res.getContentText() || '{}');\n    if (code === 404 && attempt === 0) continue;   // model name changed: pick again\n    if (code === 429) return {error: 'Gemini daily free limit reached. Try again later.'};\n    if (code !== 200) return {error: 'Gemini error ' + code + ': ' + ((out.error && out.error.message) || 'unknown')};\n    const text = ((((out.candidates || [])[0] || {}).content || {}).parts || []).map(p => p.text || '').join('');\n    try { return {json: JSON.parse(text.replace(/^```(json)?|```$/g, '').trim()), model: model}; }\n    catch (e) { return {error: 'Could not read the estimate. Try another photo.'}; }\n  }\n  return {error: 'No Gemini model available'};\n}\n\n// Finds a current \"Flash\" model so the script keeps working when Google renames models.\nfunction pickModel_(refresh) {\n  const props = PropertiesService.getScriptProperties();\n  if (!refresh && props.getProperty('MODEL')) return props.getProperty('MODEL');\n  let pick = 'gemini-flash-latest';\n  try {\n    const res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', {headers: {'x-goog-api-key': GEMINI_KEY}, muteHttpExceptions: true});\n    const models = (JSON.parse(res.getContentText()).models || [])\n      .filter(m => (m.supportedGenerationMethods || []).indexOf('generateContent') >= 0)\n      .map(m => m.name.replace('models/', ''))\n      .filter(n => /flash/.test(n) && !/lite|image|tts|live|audio|embed|exp|preview/.test(n));\n    if (models.indexOf('gemini-flash-latest') >= 0) pick = 'gemini-flash-latest';\n    else if (models.length) {\n      const ver = n => parseFloat((n.match(/gemini-(\\d+(\\.\\d+)?)/) || [0, 0])[1]);\n      models.sort((a, b) => ver(b) - ver(a) || a.length - b.length);\n      pick = models[0];\n    }\n  } catch (e) {}\n  props.setProperty('MODEL', pick);\n  return pick;\n}\n";
 
 /* ============ classes, cardio and calories ============ */
 // MET values from the 2024 Adult Compendium of Physical Activities (machines are general estimates)
@@ -1357,25 +1380,59 @@ function photoContext(){
   const recipes = S.recipes.map(r => ({id:r.id, name:r.name, keys:recipeKeys(r)}));
   return {catalog, recipes};
 }
-function photoToRows(m){
-  return (m.items || []).map(x => {
+// Your usual amount of an ingredient in a recipe: the protein portion for meat, otherwise the grams you logged last time.
+function usualAmt(rid, k){
+  if (isMeat(k)) { const p = portionG(k); return p ? {amt:String(p), unit:'g'} : null; }
+  const last = (S.lastG || {})[rid + '|' + k];
+  return last && parseQty(last.amt) ? {amt:last.amt, unit:last.unit} : null;
+}
+function photoToRows(m, rid){
+  const r = rid ? rec(rid) : null, scale = +m.scaleGrams > 0, rows = [];
+  (m.items || []).forEach(x => {
     const g = Math.round(+x.grams || 0);
-    let k = x.key && (CAT[x.key] || S.catalog[x.key]) ? x.key : (x.name ? findKey(x.name) : null);
-    if (k && nu(k)) return {k, amt:String(g), unit:'g', meat:isMeat(k)};
+    // A food Gemini gave its own nutrition for is a different food (e.g. NY strip vs your lean sirloin), unless the name matches one you have.
+    let k = x.key && (CAT[x.key] || S.catalog[x.key]) && !x.per100 ? x.key : (x.name ? findKey(x.name) : null);
+    if (k && nu(k)) {
+      const same = rows.find(y => y.k === k);
+      if (same) { same.amt = String((parseQty(same.amt) || 0) + g); return; }
+      const row = {k, amt:String(g), unit:'g', meat:isMeat(k)};
+      // Your own recipe: use your usual amounts instead of guessing from the picture (unless the scale was in the photo).
+      if (r && !scale && recipeKeys(r).includes(k)) { const u = usualAmt(rid, k); if (u) Object.assign(row, u, {usual:true, pg:g}); }
+      rows.push(row); return;
+    }
     let n100 = x.per100 ? [+x.per100.kcal || 0, +x.per100.protein || 0, +x.per100.carbs || 0, +x.per100.fat || 0] : null;
     if (!n100 && g && x.kcal != null) n100 = [x.kcal, x.protein, x.carbs, x.fat].map(v => (+v || 0) / g * 100);   // older script reply
-    return {k:null, n:x.name || 'Food', nu:n100, amt:String(g), unit:'g'};
+    const sec = SECTIONS.includes(x.section) ? x.section : (x.protein === true ? 'Meat' : 'Other');
+    rows.push({k:null, n:x.name || 'Food', nu:n100, amt:String(g), unit:'g', sec});
   });
+  // Things in your recipe the camera can't see (sauces, oil): add them at your usual amounts.
+  if (r && !scale) recipeKeys(r).forEach(k => { if (rows.some(x => x.k === k) || !nu(k)) return; const u = usualAmt(rid, k); if (u) rows.push({k, ...u, meat:isMeat(k), usual:true, fromRecipe:true}); });
+  return rows;
+}
+// Saves a food from a photo or label as one of your ingredients. Reuses an ingredient with the same name.
+function saveIngredient(name, n100, sec, src, overwrite){
+  name = String(name || 'Food').trim(); const nice = name.charAt(0).toUpperCase() + name.slice(1);
+  const vals = (n100 || [0, 0, 0, 0]).map(v => Math.round((+v || 0) * 10) / 10);
+  let key = findKey(name);
+  if (key) { if (overwrite || !nu(key)) { S.nutr = S.nutr || {}; S.nutr[key] = vals; } return key; }
+  const base = 'c_' + name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '_g';
+  key = base; let i = 2; while (CAT[key] || S.catalog[key]) key = base.replace(/_g$/, '-' + (i++) + '_g');
+  S.catalog[key] = {n:nice, s:SECTIONS.includes(sec) ? sec : 'Other', u:'g', src};
+  S.nutr = S.nutr || {}; S.nutr[key] = vals;
+  return key;
+}
+async function shrinkPhoto(file, max, q){
+  const url = URL.createObjectURL(file), img = new Image();
+  await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = url; });
+  const scale = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement('canvas');
+  c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+  return c.toDataURL('image/jpeg', q);
 }
 async function processPhoto(file){
   if (!syncOn()) { toast('Connect Google Sheets sync first (Me tab)'); return; }
   try {
-    const url = URL.createObjectURL(file), img = new Image();
-    await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = url; });
-    const scale = Math.min(1, 1024 / Math.max(img.width, img.height)), c = document.createElement('canvas');
-    c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
-    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
-    const data = c.toDataURL('image/jpeg', 0.8);
+    const data = await shrinkPhoto(file, 1536, 0.82);
     ui.photo = {img:data, loading:true}; render();
     const ctx = photoContext();
     const r = await fetch(syncCfg().url, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify({key:syncCfg().key, action:'photo', image:data.split(',')[1], note:ui.photoNote || '', catalog:ctx.catalog, recipes:ctx.recipes})});
@@ -1383,13 +1440,44 @@ async function processPhoto(file){
     if (j.error) { ui.photo = {...ui.photo, loading:false, error:j.error === 'Bad data' ? 'Your sync script needs the update that adds photos (Me → Google Sheets sync).' : j.error}; }
     else {
       const m = j.meal || {}, rid = m.recipeId && rec(m.recipeId) ? m.recipeId : '';
-      S.mb = {slot:mb().slot || defaultSlot(), rid, name:m.name || '', photo:true, rows:photoToRows(m)};
-      ui.photo = {img:data, done:true, confidence:m.confidence || '', notes:m.notes || '', name:m.name || '', rid};
+      S.mb = {slot:mb().slot || defaultSlot(), rid, name:m.name || '', photo:true, rows:photoToRows(m, rid)};
+      ui.photo = {img:data, done:true, confidence:m.confidence || '', notes:m.notes || '', name:m.name || '', rid, scale:+m.scaleGrams > 0 ? Math.round(+m.scaleGrams) : 0};
       saveLocal();
     }
   } catch (e) { ui.photo = {...(ui.photo || {}), loading:false, error:'Couldn\'t reach your Google Sheet script. Check your connection.'}; }
   render();
   const card = document.getElementById('mbCard'); if (card) card.scrollIntoView({behavior:'smooth', block:'start'});
+}
+async function processLabel(file){
+  if (!syncOn()) { toast('Connect Google Sheets sync first (Me tab)'); return; }
+  const from = ui.tab;
+  try {
+    const data = await shrinkPhoto(file, 1600, 0.85);
+    ui.label = {img:data, loading:true, from}; render();
+    const r = await fetch(syncCfg().url, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify({key:syncCfg().key, action:'label', image:data.split(',')[1]})});
+    const j = await r.json();
+    if (j.label) { const L = j.label, p = L.per100 || {}; ui.label = {img:data, done:true, from, name:L.name || '', sec:L.section || 'Other', n:[p.kcal, p.protein, p.carbs, p.fat].map(v => String(+v || 0)), servingG:+L.servingG || 0, serving:L.serving || '', ps:L.perServing || {}, notes:L.notes || ''}; }
+    else ui.label = {img:data, from, error:j.error && j.v ? j.error : j.error && !/Unknown action|Bad data|No data/.test(j.error) ? j.error : 'Your Google Sheet script needs the version 4 update for label scanning (Me → Google Sheets sync → copy the script, then redeploy as a new version).'};
+  } catch (e) { ui.label = {...(ui.label || {}), loading:false, from, error:'Couldn\'t read a reply from your Google Sheet script. If you haven\'t yet, update it to version 4 (Me tab) and redeploy as a new version.'}; }
+  render();
+  const c = document.getElementById('lblCard'); if (c) c.scrollIntoView({behavior:'smooth', block:'start'});
+}
+function labelCard(){
+  const L = ui.label;
+  if (!L) return '';
+  let h = `<div class="card photo" id="lblCard"><div class="row" style="align-items:flex-start;gap:12px"><img src="${L.img}" alt="Your label photo"><div class="grow">`;
+  if (L.loading) return h + `<b>Reading the label…</b><p class="tiny">This takes a few seconds.</p></div></div></div>`;
+  if (!L.done) return h + `<b>Couldn't read this label</b><p class="tiny" style="color:var(--danger)">${esc(L.error || '')}</p><button class="ghost small" data-a="labelClose">Close</button></div></div></div>`;
+  const ps = L.ps || {};
+  return h + `<b>From the label</b><div class="tiny" style="margin-top:2px">Serving ${esc(L.serving || L.servingG + ' g')}${L.serving && !/\d+\s*g\b/.test(L.serving) ? ` (≈${r0(L.servingG)} g)` : ''}: ${r0(+ps.kcal || 0)} kcal · ${r0(+ps.protein || 0)}P · ${r0(+ps.carbs || 0)}C · ${r0(+ps.fat || 0)}F</div>
+      ${L.notes ? `<div class="tiny" style="color:var(--warm)">${esc(L.notes)}</div>` : ''}</div></div>
+    <label class="f mt">Name</label><input value="${esc(L.name)}" data-i="lbl" data-f="name">
+    <select class="mt" data-c="lbl" data-f="sec">${SECTIONS.map(s => `<option ${s === L.sec ? 'selected' : ''}>${s}</option>`).join('')}</select>
+    <div class="nuhead" style="grid-template-columns:repeat(4,1fr)"><span>kcal</span><span>Protein</span><span>Carbs</span><span>Fat</span></div>
+    <div class="nugrid">${L.n.map((v, i) => `<input inputmode="decimal" value="${esc(v)}" data-i="lbl" data-f="n" data-x="${i}">`).join('')}</div>
+    <p class="tiny">Per 100 g, worked out from the label. Check it against the package, then save.${findKey(L.name) ? ' You already have this ingredient; saving updates its numbers.' : ''}</p>
+    ${L.from === 'today' && L.servingG ? `<button class="block" data-a="labelSave" data-add="1">Save and add 1 serving (${r0(L.servingG)} g) to this meal</button>` : ''}
+    <div class="grid2 mt"><button class="ghost" data-a="labelClose">Cancel</button><button class="${L.from === 'today' && L.servingG ? 'soft' : ''}" data-a="labelSave">Save ingredient</button></div></div>`;
 }
 function photoItemMacros(x){ const f = x.g0 ? (parseFloat(x.g) || 0) / x.g0 : 1; return [x.kcal * f, x.protein * f, x.carbs * f, x.fat * f]; }
 function photoTotals(){ const t = [0, 0, 0, 0]; (ui.photo.items || []).forEach(x => photoItemMacros(x).forEach((v, i) => t[i] += v)); return t; }
@@ -1407,7 +1495,7 @@ function photoBanner(){
   return `<div class="row phban" style="gap:12px;align-items:flex-start"><img src="${p.img}" alt="Your meal photo"><div class="grow">
     <b>From your photo${p.rid ? `: looks like your ${esc(rec(p.rid).name)}` : ''}</b>
     <div class="tiny" style="margin-top:2px">${p.confidence ? `<span class="pill ${p.confidence === 'high' ? '' : 'warm'}">${esc(p.confidence)} confidence</span> ` : ''}${esc(p.notes || '')}</div>
-    <div class="tiny" style="margin-top:4px">Check each ingredient and its grams. Fix anything that's wrong, remove what you didn't eat, and add anything it missed.</div></div></div>
+    <div class="tiny" style="margin-top:4px">${p.scale ? `Your scale read <b>${p.scale} g</b>, so the grams below are split from that.` : p.rid && mb().rows.some(x => x.usual) ? 'Rows marked <b>your usual</b> use the amounts you normally eat, not a guess from the picture.' : 'Grams are estimated from the picture. Fix anything that looks off.'} Remove what you didn't eat and add anything it missed.</div></div></div>
     <label class="f mt">Meal name</label><input value="${esc(m.name || '')}" data-i="mbname" placeholder="e.g. Burrito bowl at Chipotle">`;
 }
 
@@ -1717,17 +1805,42 @@ const A = {
     ui.photo = null; ui.photoNote = ''; toast(`Logged ${p.name}: ${r0(t[0])} kcal`);
   },
   mbRm(t){ mb().rows.splice(+t.dataset.r, 1); },
+  mbQuick(t){
+    const k = t.dataset.k, m = mb(), row = m.rows.find(x => x.k === k);
+    if (!row) m.rows.push({k, amt:'1', unit:'tbsp', meat:false});
+    else { const a = parseQty(row.amt) || 0; row.amt = String(row.unit === 'tbsp' ? a + 1 : row.unit === 'tsp' ? a + 3 : row.unit === 'oz' ? Math.round((a + GPC[k] / 16 / 28.35) * 100) / 100 : Math.round(a + GPC[k] / 16)); }
+    saveLocal(); render(); return false;
+  },
+  mbScale(t){
+    const f = +t.dataset.f;
+    mb().rows.forEach(x => { const a = parseQty(x.amt); if (!a) return; const v = a * f; x.amt = String(x.unit === 'g' ? Math.round(v) : Math.round(v * 100) / 100); delete x.pg; });
+    saveLocal(); render(); toast(f < 1 ? 'Halved every amount' : 'Increased every amount by 25%'); return false;
+  },
+  labelPick(){ $('#labelIn').click(); return false; },
+  labelClose(){ ui.label = null; render(); return false; },
+  labelSave(t){
+    const L = ui.label; if (!L || !L.done) return false;
+    if (!L.name.trim()) return toast('Name the ingredient'), false;
+    const key = saveIngredient(L.name, L.n.map(v => parseFloat(v) || 0), L.sec, 'label', true);
+    if (S.catalog[key]) S.catalog[key].s = L.sec;
+    if (t.dataset.add && L.servingG) { mb().rows.push({k:key, amt:String(Math.round(L.servingG)), unit:'g', meat:isMeat(key)}); }
+    toast(t.dataset.add ? `Saved ${mealName(key)} and added 1 serving` : `Saved ${mealName(key)} to your ingredients`);
+    ui.label = null;
+  },
   mbClear(){ S.mb = mbFromRecipe('', mb().slot); ui.photo = null; },
   mbLog(){
-    const m = mb(), r = rec(m.rid), {t} = mbTotals();
+    const m = mb(), r = rec(m.rid);
     const rows = m.rows.filter(x => toGrams(x.k, x.amt, x.unit) > 0);
     if (!rows.length) return toast('Enter the amount of at least one ingredient'), false;
+    const added = [];
+    rows.forEach(x => { if (!x.k && x.nu) { const had = findKey(x.n); x.k = saveIngredient(x.n, x.nu, x.sec, 'photo'); x.meat = isMeat(x.k); if (!had) added.push(mealName(x.k)); delete x.n; delete x.nu; } });
+    const {t} = mbTotals();
     const items = rows.map(x => ({k:x.k || null, n:x.k ? undefined : x.n, nu:x.k ? undefined : x.nu, amt:x.amt, unit:x.unit, g:Math.round(toGrams(x.k, x.amt, x.unit))}));
     const e = {slot:m.slot, rid:m.rid || '', name:m.name || (r ? r.name : (rows.length === 1 ? rowName(rows[0]) : 'Custom meal')), kcal:r0(t[0]), protein:r0(t[1]), carbs:r0(t[2]), fat:r0(t[3]), items, photo:!!m.photo || undefined};
     if (m.rid && !m.photo) { S.lastG = S.lastG || {}; rows.forEach(x => { if (x.k && !isMeat(x.k)) S.lastG[m.rid + '|' + x.k] = {amt:x.amt, unit:x.unit}; }); }
     ui.photo = null;
     if (m.editId) { const l = ensureLog(ui.date), old = l.entries.find(x => x.id === m.editId); if (old) Object.assign(old, e); toast('Meal updated'); }
-    else { logEntry(ui.date, e); toast(`Logged ${e.name}: ${e.kcal} kcal, ${e.protein} g protein`); }
+    else { logEntry(ui.date, e); toast(`Logged ${e.name}: ${e.kcal} kcal, ${e.protein} g protein${added.length ? `. Added ${added.join(', ')} to your ingredients` : ''}`); }
     const next = {b:'l', l:'d', d:'s', s:'s'}[m.slot];
     S.mb = mbFromRecipe('', m.editId ? m.slot : next);
   },
@@ -1918,6 +2031,7 @@ document.addEventListener('input', e => {
   else if (k === 'hdx') { ui.hd.ex[+t.dataset.e].name = t.value; }
   else if (k === 'sessmeta' && S.active) { S.active[t.dataset.f] = t.value; save(); }
   else if (k === 'photoNote') { ui.photoNote = t.value; }
+  else if (k === 'lbl' && ui.label) { if (t.dataset.f === 'n') ui.label.n[+t.dataset.x] = t.value; else ui.label.name = t.value; }
   else if (k === 'phname') { ui.photo.name = t.value; }
   else if (k === 'mbname') { mb().name = t.value; saveLocal(); }
   else if (k === 'ph') { const i = +t.dataset.r; ui.photo.items[i].g = t.value; const el = document.getElementById('ph-' + i); if (el) el.textContent = macroLine(photoItemMacros(ui.photo.items[i])); const tot = $('#phTot'); if (tot) tot.innerHTML = photoTotalsHTML(); }
@@ -1933,6 +2047,8 @@ document.addEventListener('change', e => {
     rd.readAsText(f); return;
   }
   if (t.id === 'photoIn') { const f = t.files[0]; t.value = ''; if (f) processPhoto(f); return; }
+  if (t.id === 'labelIn') { const f = t.files[0]; t.value = ''; if (f) processLabel(f); return; }
+  if (k === 'lbl' && ui.label) { ui.label.sec = t.value; return; }
   if (!k) return;
   if (k === 'act') {
     if (t.value === '__new') { const n = (prompt('Name of the class (e.g. Spin, Barre, Yoga Sculpt):') || '').trim(); if (n) { S.customActs = S.customActs || []; const id = 'a_' + uid(); S.customActs.push({id, n, kind:'class', met:3.5}); ui.act.id = id; save(); } }
