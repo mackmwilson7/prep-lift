@@ -7,17 +7,17 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Prep & Lift">
-<meta name="theme-color" content="#f5f3ef">
+<meta name="theme-color" content="#f3f5f9">
 <title>Prep & Lift</title>
 <style>
 :root{
-  --bg:#f5f3ef;--card:#ffffff;--ink:#17211d;--ink2:#46524c;--muted:#7a847f;--line:#ebe7e0;--line2:#dcd7ce;
-  --accent:#1f6b55;--accent2:#2a8a6d;--accent-soft:#e3f0ea;--warm:#c75b3a;--warm-soft:#fbe9e1;--blue:#3c62a0;--blue-soft:#e5ecf7;
-  --danger:#b4412f;--shadow:0 1px 2px rgba(23,33,29,.04),0 6px 20px rgba(23,33,29,.05);--r:20px;
+  --bg:#f3f5f9;--card:#ffffff;--ink:#151b26;--ink2:#434d5c;--muted:#76808f;--line:#e5e9f0;--line2:#d4dae4;
+  --accent:#1f5fae;--accent2:#3b82d6;--accent-soft:#e2ecf9;--warm:#c75b3a;--warm-soft:#fbe9e1;--blue:#6b4fb8;--blue-soft:#eee9f9;
+  --danger:#b4412f;--shadow:0 1px 2px rgba(21,27,38,.04),0 6px 20px rgba(21,27,38,.05);--r:20px;
 }
 @media (prefers-color-scheme: dark){:root{
-  --bg:#101412;--card:#1a201d;--ink:#eef2ef;--ink2:#c3ccc7;--muted:#8d9792;--line:#28302c;--line2:#36403b;
-  --accent:#5cc09f;--accent2:#3e9c7f;--accent-soft:#1a3a30;--warm:#ec916c;--warm-soft:#3b261d;--blue:#8fb2e6;--blue-soft:#1e2a3d;
+  --bg:#0f1218;--card:#181d26;--ink:#eef1f6;--ink2:#c2c9d4;--muted:#8a93a2;--line:#262d38;--line2:#343c49;
+  --accent:#72aaf0;--accent2:#4a88d6;--accent-soft:#1a2c45;--warm:#ec916c;--warm-soft:#3b261d;--blue:#b8a4f0;--blue-soft:#2a2342;
   --danger:#f08b78;--shadow:none;
 }}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -63,7 +63,8 @@ label.f{display:block;font-size:12px;color:var(--muted);font-weight:700;margin:0
 .seg button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.08)}
 /* hero */
 .hero{background:linear-gradient(135deg,var(--accent) 0%,var(--accent2) 100%);color:#fff;border:none;padding:18px}
-@media (prefers-color-scheme: dark){.hero{background:linear-gradient(135deg,#1b4d3f,#20614f)}}
+@media (prefers-color-scheme: dark){.hero{background:linear-gradient(135deg,#183e6e,#1f5596)}}
+@media (prefers-color-scheme: dark){button{color:#0b1526}}
 .hero .tiny,.hero .sub{color:rgba(255,255,255,.78)}
 .ring{width:128px;height:128px;flex:none}
 .ring circle{fill:none;stroke-width:11;stroke-linecap:round}
@@ -255,7 +256,7 @@ nav button.on{color:var(--accent);background:var(--accent-soft)}
 .nurow input{padding:6px 2px;text-align:center;font-size:14px}
 .drow{display:grid;grid-template-columns:1fr 120px 30px;gap:6px;margin-bottom:6px}.drow select{font-size:14px;padding:8px 6px}
 .steps-ol{padding-left:20px;font-size:13px;line-height:1.5}.steps-ol li{margin:6px 0}
-.covfloat{position:sticky;top:0;z-index:6;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:10px 12px;margin:10px 0 12px;box-shadow:0 6px 18px rgba(23,33,29,.10)}
+.covfloat{position:sticky;top:0;z-index:6;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:10px 12px;margin:10px 0 12px;box-shadow:0 6px 18px rgba(21,27,38,.10)}
 @supports (top: env(safe-area-inset-top)){.covfloat{top:env(safe-area-inset-top)}}
 .covgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .cv b{font-size:13px}.cvn{font-size:12px;font-weight:800;color:var(--muted)}
